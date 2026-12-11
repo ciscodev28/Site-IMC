@@ -21,46 +21,54 @@ from werkzeug.security import (
 
 from dotenv import load_dotenv
 
+from services.saude_service import (
+    calcular_imc,
+    calcular_gordura_corporal,
+    obter_recomendacao
+)
+
 
 # ============================================================
-# CONFIGURACAO
-# ============================================================
+from services.auth_service import (
+    inicializar_banco,
+    carregar_usuarios,
+    salvar_usuarios,
+    buscar_usuario_por_id,
+    buscar_usuario_por_email,
+    listar_usuarios,
+    contar_administradores_ativos,
+    criar_usuario,
+    verificar_senha,
+    editar_usuario,
+    alterar_funcao_usuario,
+    excluir_usuario,
+    reativar_usuario
+)
 
+from utils.decorators import (
+    login_required,
+    admin_required
+)
+
+# CONFIG
 load_dotenv()
 
 app = Flask(__name__)
-
 app.secret_key = os.getenv("SECRET_KEY")
 
 if not app.secret_key:
     raise RuntimeError("Configure uma SECRET_KEY forte no arquivo .env")
 
-
-ARQUIVO_BANCO = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "data",
-    "database.json"
+from config.settings import (
+    ARQUIVO_BANCO,
+    FOTO_PADRAO,
+    UPLOAD_FOLDER,
+    EXTENSOES_PERMITIDAS,
+    MAX_CONTENT_LENGTH
 )
 
-FOTO_PADRAO = "static/images/default-avatar.png"
-
-UPLOAD_FOLDER = os.path.join(
-    app.root_path,
-    "static",
-    "uploads"
-)
-
-EXTENSOES_PERMITIDAS = (
-    "jpg",
-    "jpeg",
-    "png",
-    "webp"
-)
-
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
-
+app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
 
 def salvar_foto_perfil(arquivo):
 
@@ -93,85 +101,10 @@ def salvar_foto_perfil(arquivo):
 # PERSISTENCIA DE DADOS
 # ============================================================
 
-def inicializar_banco():
-    """Cria a pasta e o JSON caso ainda nao existam."""
-    os.makedirs(os.path.dirname(ARQUIVO_BANCO), exist_ok=True)
-
-    if not os.path.exists(ARQUIVO_BANCO):
-        with open(ARQUIVO_BANCO, "w", encoding="utf-8") as arquivo:
-            json.dump([], arquivo, ensure_ascii=False, indent=4)
 
 
-def carregar_usuarios():
-    """Carrega os registros e aplica valores padrao a campos novos."""
-    inicializar_banco()
-
-    try:
-        with open(ARQUIVO_BANCO, "r", encoding="utf-8") as arquivo:
-            usuarios = json.load(arquivo)
-
-    except json.JSONDecodeError as erro:
-        raise RuntimeError(
-            "O arquivo data/database.json contem JSON invalido. "
-            "Corrija o arquivo antes de continuar."
-        ) from erro
-
-    if not isinstance(usuarios, list):
-        raise RuntimeError(
-            "O database.json deve conter uma lista de usuarios."
-        )
-
-    alterado = False
-
-    for usuario in usuarios:
-
-        if "excluido" not in usuario:
-            usuario["excluido"] = False
-            alterado = True
-
-        if "funcao" not in usuario:
-            usuario["funcao"] = "comum"
-            alterado = True
-
-        if "foto_perfil" not in usuario:
-            usuario["foto_perfil"] = FOTO_PADRAO
-            alterado = True
-
-    if alterado:
-        salvar_usuarios(usuarios)
-
-    return usuarios
 
 
-def salvar_usuarios(usuarios):
-    """Salva o JSON de forma segura, evitando arquivo parcialmente gravado."""
-    inicializar_banco()
-
-    pasta = os.path.dirname(ARQUIVO_BANCO)
-    caminho_temporario = None
-
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=pasta,
-            delete=False
-        ) as arquivo:
-
-            json.dump(
-                usuarios,
-                arquivo,
-                ensure_ascii=False,
-                indent=4
-            )
-
-            caminho_temporario = arquivo.name
-
-        os.replace(caminho_temporario, ARQUIVO_BANCO)
-
-    finally:
-        if caminho_temporario and os.path.exists(caminho_temporario):
-            os.remove(caminho_temporario)
 
 
 inicializar_banco()
@@ -181,290 +114,28 @@ inicializar_banco()
 # FUNCOES AUXILIARES DE USUARIOS
 # ============================================================
 
-def buscar_usuario_por_id(usuario_id):
 
-    for usuario in carregar_usuarios():
 
-        if usuario.get("id") == usuario_id:
-            return usuario
 
-    return None
 
 
-def listar_usuarios():
-    """Retorna todos os usuarios para o painel, sem hashes de senha."""
 
-    campos_publicos = (
-        "id", "nome", "email", "data_cadastro",
-        "funcao", "excluido", "foto_perfil"
-    )
 
-    resultado = []
 
-    for usuario in carregar_usuarios():
 
-        resultado.append({
-            campo: usuario.get(campo)
-            for campo in campos_publicos
-        })
 
-    return resultado
 
 
-def contar_administradores_ativos(usuarios=None):
 
-    if usuarios is None:
-        usuarios = carregar_usuarios()
 
-    return sum(
-        1 for usuario in usuarios
-        if usuario.get("funcao") == "admin"
-        and not usuario.get("excluido", False)
-    )
-
-
-def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
-    """Cria usuario; a funcao e comum por padrao."""
-
-    usuarios = carregar_usuarios()
-
-    nome = (nome or "").strip()
-    email = (email or "").strip().lower()
-    senha = senha or ""
-
-    if not nome or not email or not senha:
-        raise ValueError("Nome, e-mail e senha sao obrigatorios.")
-
-    if "@" not in email or "." not in email.split("@")[-1]:
-        raise ValueError("Informe um e-mail valido.")
-
-    if len(senha) < 8:
-        raise ValueError("A senha deve ter pelo menos 8 caracteres.")
-
-    if any(
-        usuario.get("email", "").strip().lower() == email
-        for usuario in usuarios
-    ):
-        raise ValueError("Este e-mail ja esta cadastrado.")
-
-    if funcao not in ("comum", "admin"):
-        raise ValueError("Funcao de usuario invalida.")
-
-    novo_id = max(
-        (usuario.get("id", 0) for usuario in usuarios),
-        default=0
-    ) + 1
-
-    novo_usuario = {
-        "id": novo_id,
-        "nome": nome,
-        "email": email,
-        "senha_hash": generate_password_hash(
-            senha,
-            method="pbkdf2:sha256"
-        ),
-        "foto_perfil": foto_perfil or FOTO_PADRAO,
-        "data_cadastro": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "funcao": funcao,
-        "excluido": False
-    }
-
-    usuarios.append(novo_usuario)
-    salvar_usuarios(usuarios)
-
-    return novo_usuario
-
-
-def editar_usuario(usuario_id, nome, email, senha=None, foto_perfil=None):
-    """Atualiza nome, e-mail, senha e, opcionalmente, a foto."""
-
-    usuarios = carregar_usuarios()
-
-    nome = (nome or "").strip()
-    email = (email or "").strip().lower()
-    senha = senha or ""
-
-    if not nome or not email:
-        raise ValueError("Nome e e-mail sao obrigatorios.")
-
-    if "@" not in email or "." not in email.split("@")[-1]:
-        raise ValueError("Informe um e-mail valido.")
-
-    usuario_alvo = None
-
-    for usuario in usuarios:
-
-        if usuario.get("id") == usuario_id:
-            usuario_alvo = usuario
-            break
-
-    if usuario_alvo is None or usuario_alvo.get("excluido", False):
-        raise ValueError("Usuario nao encontrado ou desativado.")
-
-    for usuario in usuarios:
-
-        if (
-            usuario.get("id") != usuario_id
-            and usuario.get("email", "").strip().lower() == email
-        ):
-            raise ValueError("Este e-mail ja esta sendo utilizado.")
-
-    usuario_alvo["nome"] = nome
-    usuario_alvo["email"] = email
-
-    if senha:
-
-        if len(senha) < 8:
-            raise ValueError(
-                "A nova senha deve ter pelo menos 8 caracteres."
-            )
-
-        usuario_alvo["senha_hash"] = generate_password_hash(
-            senha,
-            method="pbkdf2:sha256"
-        )
-
-    if foto_perfil:
-        usuario_alvo["foto_perfil"] = foto_perfil
-
-    salvar_usuarios(usuarios)
-
-    return True
-
-
-def alterar_funcao_usuario(usuario_id, nova_funcao, administrador_atual_id):
-    """Permite ao administrador alterar a funcao sem remover o ultimo admin."""
-
-    if nova_funcao not in ("comum", "admin"):
-        raise ValueError("Funcao invalida.")
-
-    usuarios = carregar_usuarios()
-
-    alvo = next(
-        (u for u in usuarios if u.get("id") == usuario_id),
-        None
-    )
-
-    if alvo is None or alvo.get("excluido", False):
-        raise ValueError("Usuario nao encontrado ou desativado.")
-
-    if (
-        alvo.get("funcao") == "admin"
-        and nova_funcao != "admin"
-        and contar_administradores_ativos(usuarios) <= 1
-    ):
-        raise ValueError(
-            "Nao e possivel remover o ultimo administrador."
-        )
-
-    alvo["funcao"] = nova_funcao
-    salvar_usuarios(usuarios)
-
-    if usuario_id == administrador_atual_id:
-        session["funcao"] = nova_funcao
-
-    return True
-
-
-def excluir_usuario(usuario_id):
-    """Exclusao logica: preserva o registro no database.json."""
-
-    usuarios = carregar_usuarios()
-
-    alvo = next(
-        (u for u in usuarios if u.get("id") == usuario_id),
-        None
-    )
-
-    if alvo is None or alvo.get("excluido", False):
-        return False
-
-    if (
-        alvo.get("funcao") == "admin"
-        and contar_administradores_ativos(usuarios) <= 1
-    ):
-        raise ValueError(
-            "Nao e possivel excluir o ultimo administrador."
-        )
-
-    alvo["excluido"] = True
-    salvar_usuarios(usuarios)
-
-    return True
-
-
-def reativar_usuario(usuario_id):
-
-    usuarios = carregar_usuarios()
-
-    alvo = next(
-        (u for u in usuarios if u.get("id") == usuario_id),
-        None
-    )
-
-    if alvo is None or not alvo.get("excluido", False):
-        return False
-
-    alvo["excluido"] = False
-    salvar_usuarios(usuarios)
-
-    return True
 
 
 # ============================================================
 # DECORADORES DE AUTENTICACAO E AUTORIZACAO
 # ============================================================
 
-def login_required(funcao):
-
-    @wraps(funcao)
-    def decorada(*args, **kwargs):
-
-        user_id = session.get("user_id")
-
-        if user_id is None:
-            abort(401)
-
-        usuario = buscar_usuario_por_id(user_id)
-
-        if usuario is None or usuario.get("excluido", False):
-            session.clear()
-            abort(401)
-
-        # Mantem os dados essenciais da sessao sincronizados com o JSON.
-        session["email"] = usuario["email"]
-        session["funcao"] = usuario["funcao"]
-
-        return funcao(*args, **kwargs)
-
-    return decorada
 
 
-def admin_required(funcao):
-
-    @wraps(funcao)
-    def decorada(*args, **kwargs):
-
-        user_id = session.get("user_id")
-
-        if user_id is None:
-            abort(401)
-
-        usuario = buscar_usuario_por_id(user_id)
-
-        if usuario is None or usuario.get("excluido", False):
-            session.clear()
-            abort(401)
-
-        session["email"] = usuario["email"]
-        session["funcao"] = usuario["funcao"]
-
-        if session.get("funcao") != "admin":
-            abort(403)
-
-        return funcao(*args, **kwargs)
-
-    return decorada
 
 
 # ============================================================
@@ -913,7 +584,6 @@ def imc(peso, altura):
     try:
         peso = float(peso)
         altura = float(altura)
-
     except ValueError:
         abort(400)
 
@@ -923,121 +593,26 @@ def imc(peso, altura):
     idade = request.args.get("idade", type=int)
     sexo = request.args.get("sexo")
 
-    imc_calculado = peso / (altura ** 2)
+    resultado = calcular_imc(peso, altura)
 
-    peso_minimo = 18.5 * (altura ** 2)
-    peso_maximo = 24.9 * (altura ** 2)
-    peso_sobrepeso = 25 * (altura ** 2)
-    peso_obesidade = 30 * (altura ** 2)
+    imc_calculado = resultado["imc"]
+    classificacao = resultado["classificacao"]
 
-    if imc_calculado < 18.5:
-        classificacao = "Abaixo do peso"
-
-    elif imc_calculado < 25:
-        classificacao = "Normal"
-
-    elif imc_calculado < 30:
-        classificacao = "Sobrepeso"
-
-    else:
-        classificacao = "Obesidade"
-
-    imc_minimo_barra = 15
-    imc_maximo_barra = 35
-
-    if imc_calculado <= imc_minimo_barra:
-        posicao_barra = 0
-
-    elif imc_calculado >= imc_maximo_barra:
-        posicao_barra = 100
-
-    else:
-        posicao_barra = (
-            (imc_calculado - imc_minimo_barra)
-            / (imc_maximo_barra - imc_minimo_barra)
-        ) * 100
+    gordura = calcular_gordura_corporal(
+        imc_calculado,
+        idade,
+        sexo
+    )
 
     percentual_gordura = None
     classificacao_gordura = None
 
-    if idade is not None and sexo in ("masculino", "feminino"):
+    if gordura is not None:
+        percentual_gordura = gordura["percentual_gordura"]
+        classificacao_gordura = gordura["classificacao_gordura"]
 
-        if sexo == "masculino":
+    recomendacao = obter_recomendacao(classificacao)
 
-            percentual_gordura = (
-                1.20 * imc_calculado + 0.23 * idade - 16.2
-            )
-
-        else:
-
-            percentual_gordura = (
-                1.20 * imc_calculado + 0.23 * idade - 5.4
-            )
-
-    if percentual_gordura is not None:
-
-        if sexo == "masculino":
-
-            if percentual_gordura < 6:
-                classificacao_gordura = "Essencial"
-
-            elif percentual_gordura < 14:
-                classificacao_gordura = "Atletico"
-
-            elif percentual_gordura < 18:
-                classificacao_gordura = "Fitness"
-
-            elif percentual_gordura < 25:
-                classificacao_gordura = "Aceitavel"
-
-            else:
-                classificacao_gordura = "Acima da faixa de referencia"
-
-        else:
-
-            if percentual_gordura < 14:
-                classificacao_gordura = "Essencial"
-
-            elif percentual_gordura < 21:
-                classificacao_gordura = "Atletico"
-
-            elif percentual_gordura < 25:
-                classificacao_gordura = "Fitness"
-
-            elif percentual_gordura < 32:
-                classificacao_gordura = "Aceitavel"
-
-            else:
-                classificacao_gordura = "Acima da faixa de referencia"
-
-    recomendacoes = {
-
-        "Abaixo do peso": (
-            "Os resultados de IMC sao apenas indicadores gerais. "
-            "Procure orientacao de um profissional de saude para "
-            "interpretar seus dados individualmente."
-        ),
-
-        "Normal": (
-            "O IMC e um indicador geral e nao substitui uma avaliacao "
-            "individual feita por um profissional de saude."
-        ),
-
-        "Sobrepeso": (
-            "O IMC isolado nao determina o estado de saude. "
-            "Uma avaliacao profissional considera outros fatores."
-        ),
-
-        "Obesidade": (
-            "O IMC isolado nao estabelece um diagnostico. "
-            "Procure orientacao profissional para uma avaliacao individual."
-        )
-
-    }
-
-    recomendacao = recomendacoes[classificacao]
-
-    # salva os dados do IMC na conta do usario conectado
     usuario_id = session.get("user_id")
 
     if usuario_id is not None:
@@ -1075,11 +650,11 @@ def imc(peso, altura):
         sexo=sexo,
         imc=imc_calculado,
         classificacao=classificacao,
-        peso_minimo=peso_minimo,
-        peso_maximo=peso_maximo,
-        peso_sobrepeso=peso_sobrepeso,
-        peso_obesidade=peso_obesidade,
-        posicao_barra=posicao_barra,
+        peso_minimo=resultado["peso_minimo"],
+        peso_maximo=resultado["peso_maximo"],
+        peso_sobrepeso=resultado["peso_sobrepeso"],
+        peso_obesidade=resultado["peso_obesidade"],
+        posicao_barra=resultado["posicao_barra"],
         percentual_gordura=percentual_gordura,
         classificacao_gordura=classificacao_gordura,
         recomendacao=recomendacao
