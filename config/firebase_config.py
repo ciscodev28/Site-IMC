@@ -1,9 +1,10 @@
-
 import json
 import os
 
 import firebase_admin
 from firebase_admin import credentials, firestore
+
+from config.settings import BASE_DIR
 
 
 def obter_db():
@@ -14,6 +15,7 @@ def obter_db():
 
     try:
         firebase_admin.get_app()
+
     except ValueError:
         credenciais_json = os.getenv("FIREBASE_CREDENTIALS_JSON")
         caminho_credenciais = os.getenv("FIREBASE_CREDENTIALS_PATH")
@@ -23,6 +25,12 @@ def obter_db():
             credencial = credentials.Certificate(dados_credenciais)
 
         elif caminho_credenciais:
+            if not os.path.isabs(caminho_credenciais):
+                caminho_credenciais = os.path.join(
+                    BASE_DIR,
+                    caminho_credenciais
+                )
+
             if not os.path.isfile(caminho_credenciais):
                 raise FileNotFoundError(
                     "Arquivo de credenciais do Firebase não encontrado."

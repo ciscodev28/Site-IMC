@@ -1,2 +1,3 @@
 Flask
-python-dotenvfirebase-admin
+python-dotenv
+firebase-admin

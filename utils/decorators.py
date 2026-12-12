@@ -1,3 +1,4 @@
+
 from functools import wraps
 
 from flask import abort, session
@@ -6,10 +7,8 @@ from services.auth_service import buscar_usuario_por_id
 
 
 def login_required(funcao):
-
     @wraps(funcao)
     def decorada(*args, **kwargs):
-
         user_id = session.get("user_id")
 
         if user_id is None:
@@ -21,7 +20,12 @@ def login_required(funcao):
             session.clear()
             abort(401)
 
+        session["user_id"] = usuario["id"]
+        session["nome"] = usuario["nome"]
         session["email"] = usuario["email"]
+        session["role"] = usuario["funcao"]
+
+        # Compatibilidade temporária com partes antigas do projeto.
         session["funcao"] = usuario["funcao"]
 
         return funcao(*args, **kwargs)
@@ -30,10 +34,8 @@ def login_required(funcao):
 
 
 def admin_required(funcao):
-
     @wraps(funcao)
     def decorada(*args, **kwargs):
-
         user_id = session.get("user_id")
 
         if user_id is None:
@@ -45,10 +47,15 @@ def admin_required(funcao):
             session.clear()
             abort(401)
 
+        session["user_id"] = usuario["id"]
+        session["nome"] = usuario["nome"]
         session["email"] = usuario["email"]
+        session["role"] = usuario["funcao"]
+
+        # Compatibilidade temporária com partes antigas do projeto.
         session["funcao"] = usuario["funcao"]
 
-        if session.get("funcao") != "admin":
+        if session.get("role") != "admin":
             abort(403)
 
         return funcao(*args, **kwargs)

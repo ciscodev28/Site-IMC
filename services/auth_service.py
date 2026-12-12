@@ -1,152 +1,192 @@
-import json
-import os
-import tempfile
-
 from datetime import datetime
 
 from flask import session
 from werkzeug.security import generate_password_hash, check_password_hash
 
-from config.settings import ARQUIVO_BANCO, FOTO_PADRAO
+from firebase_admin import firestore
+
+from config.firebase_config import obter_db
+from config.settings import FOTO_PADRAO
 
 
 def inicializar_banco():
-    """Cria a pasta e o JSON caso ainda não existam."""
-    os.makedirs(os.path.dirname(ARQUIVO_BANCO), exist_ok=True)
+    """Verifica a conexão com o Firestore."""
+    obter_db()
 
-    if not os.path.exists(ARQUIVO_BANCO):
-        with open(ARQUIVO_BANCO, "w", encoding="utf-8") as arquivo:
-            json.dump([], arquivo, ensure_ascii=False, indent=4)
+
+def _converter_usuario(documento):
+    """Converte o documento do Firestore para o formato usado pelo Flask."""
+    if not documento.exists:
+        return None
+
+    dados = documento.to_dict() or {}
+
+    return {
+        **dados,
+        "id": dados.get("user_id") if dados.get("user_id") is not None else int(documento.id),
+        "funcao": dados.get("role", "comum"),
+        "excluido": not dados.get("ativo", True),
+        "foto_perfil": dados.get("foto_perfil") or FOTO_PADRAO,
+    }
 
 
 def carregar_usuarios():
-    """Carrega os registros e aplica valores padrão a campos novos."""
-    inicializar_banco()
+    """Carrega os usuários do Firestore no formato compatível com o app."""
+    db = obter_db()
+    documentos = db.collection("usuarios").stream()
 
-    try:
-        with open(ARQUIVO_BANCO, "r", encoding="utf-8") as arquivo:
-            usuarios = json.load(arquivo)
+    usuarios = [
+        usuario
+        for documento in documentos
+        if (usuario := _converter_usuario(documento)) is not None
+    ]
 
-    except json.JSONDecodeError as erro:
-        raise RuntimeError(
-            "O arquivo data/database.json contém JSON inválido. "
-            "Corrija o arquivo antes de continuar."
-        ) from erro
-
-    if not isinstance(usuarios, list):
-        raise RuntimeError(
-            "O database.json deve conter uma lista de usuários."
-        )
-
-    alterado = False
-
-    for usuario in usuarios:
-
-        if "excluido" not in usuario:
-            usuario["excluido"] = False
-            alterado = True
-
-        if "funcao" not in usuario:
-            usuario["funcao"] = "comum"
-            alterado = True
-
-        if "foto_perfil" not in usuario:
-            usuario["foto_perfil"] = FOTO_PADRAO
-            alterado = True
-
-    if alterado:
-        salvar_usuarios(usuarios)
-
-    return usuarios
+    return sorted(usuarios, key=lambda usuario: usuario["id"])
 
 
 def salvar_usuarios(usuarios):
-    """Salva o JSON de forma segura."""
-    inicializar_banco()
+    """
+    Compatibilidade temporária com as rotas antigas.
+    Atualiza os documentos no Firestore, sem gravar no JSON.
+    """
+    db = obter_db()
+    colecao = db.collection("usuarios")
+    lote = db.batch()
 
-    pasta = os.path.dirname(ARQUIVO_BANCO)
-    caminho_temporario = None
+    for usuario in usuarios:
+        usuario_id = usuario.get("id")
 
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=pasta,
-            delete=False
-        ) as arquivo:
+        if usuario_id is None:
+            continue
 
-            json.dump(
-                usuarios,
-                arquivo,
-                ensure_ascii=False,
-                indent=4
-            )
+        dados = {
+            "user_id": usuario_id,
+            "nome": usuario.get("nome"),
+            "email": usuario.get("email"),
+            "role": usuario.get("funcao", "comum"),
+            "ativo": not usuario.get("excluido", False),
+            "foto_perfil": usuario.get("foto_perfil") or FOTO_PADRAO,
+            "data_cadastro": usuario.get("data_cadastro"),
+        }
 
-            caminho_temporario = arquivo.name
+        if usuario.get("senha_hash"):
+            dados["senha_hash"] = usuario["senha_hash"]
 
-        os.replace(caminho_temporario, ARQUIVO_BANCO)
+        if "dados_imc" in usuario:
+            dados["dados_imc"] = usuario["dados_imc"]
 
-    finally:
-        if caminho_temporario and os.path.exists(caminho_temporario):
-            os.remove(caminho_temporario)
+        for campo in ("idade", "sexo", "altura"):
+            if campo in usuario:
+                dados[campo] = usuario[campo]
+
+        lote.set(
+            colecao.document(str(usuario_id)),
+            dados,
+            merge=True
+        )
+
+    lote.commit()
 
 
 def buscar_usuario_por_id(usuario_id):
-    for usuario in carregar_usuarios():
-
-        if usuario.get("id") == usuario_id:
-            return usuario
-
-    return None
+    db = obter_db()
+    documento = db.collection("usuarios").document(str(usuario_id)).get()
+    return _converter_usuario(documento)
 
 
 def buscar_usuario_por_email(email):
     email = (email or "").strip().lower()
 
-    for usuario in carregar_usuarios():
+    if not email:
+        return None
 
-        if usuario.get("email", "").strip().lower() == email:
-            return usuario
+    db = obter_db()
+    resultados = (
+        db.collection("usuarios")
+        .where("email", "==", email)
+        .limit(1)
+        .stream()
+    )
 
-    return None
+    documento = next(iter(resultados), None)
+
+    if documento is None:
+        return None
+
+    return _converter_usuario(documento)
 
 
 def listar_usuarios():
-    """Retorna os usuários sem hashes de senha."""
-
+    """Retorna os usuários sem os hashes de senha."""
     campos_publicos = (
-        "id", "nome", "email", "data_cadastro",
-        "funcao", "excluido", "foto_perfil"
+        "id",
+        "nome",
+        "email",
+        "data_cadastro",
+        "funcao",
+        "excluido",
+        "foto_perfil",
     )
 
-    resultado = []
-
-    for usuario in carregar_usuarios():
-
-        resultado.append({
+    return [
+        {
             campo: usuario.get(campo)
             for campo in campos_publicos
-        })
-
-    return resultado
+        }
+        for usuario in carregar_usuarios()
+    ]
 
 
 def contar_administradores_ativos(usuarios=None):
-
     if usuarios is None:
         usuarios = carregar_usuarios()
 
     return sum(
-        1 for usuario in usuarios
+        1
+        for usuario in usuarios
         if usuario.get("funcao") == "admin"
         and not usuario.get("excluido", False)
     )
 
 
-def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
-    """Cria usuário; a função é comum por padrão."""
+def _proximo_id_usuario(db):
+    """Gera IDs numéricos usando um contador transacional do Firestore."""
+    documentos = db.collection("usuarios").stream()
 
-    usuarios = carregar_usuarios()
+    ids_existentes = [
+        dados.get("user_id", 0)
+        for documento in documentos
+        if (dados := documento.to_dict())
+        and isinstance(dados.get("user_id", 0), int)
+    ]
+
+    maior_id = max(ids_existentes, default=0)
+
+    referencia = db.collection("_contadores").document("usuarios")
+    transacao = db.transaction()
+
+    @firestore.transactional
+    def incrementar(transaction):
+        documento = referencia.get(transaction=transaction)
+
+        if documento.exists:
+            proximo_id = documento.to_dict().get("ultimo_id", maior_id) + 1
+        else:
+            proximo_id = maior_id + 1
+
+        transaction.set(
+            referencia,
+            {"ultimo_id": proximo_id},
+            merge=True
+        )
+
+        return proximo_id
+
+    return incrementar(transacao)
+
+
+def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
+    """Cria um usuário diretamente no Firestore."""
 
     nome = (nome or "").strip()
     email = (email or "").strip().lower()
@@ -161,22 +201,17 @@ def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
     if len(senha) < 8:
         raise ValueError("A senha deve ter pelo menos 8 caracteres.")
 
-    if any(
-        usuario.get("email", "").strip().lower() == email
-        for usuario in usuarios
-    ):
-        raise ValueError("Este e-mail já está cadastrado.")
-
     if funcao not in ("comum", "admin"):
         raise ValueError("Função de usuário inválida.")
 
-    novo_id = max(
-        (usuario.get("id", 0) for usuario in usuarios),
-        default=0
-    ) + 1
+    if buscar_usuario_por_email(email) is not None:
+        raise ValueError("Este e-mail já está cadastrado.")
+
+    db = obter_db()
+    novo_id = _proximo_id_usuario(db)
 
     novo_usuario = {
-        "id": novo_id,
+        "user_id": novo_id,
         "nome": nome,
         "email": email,
         "senha_hash": generate_password_hash(
@@ -185,14 +220,15 @@ def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
         ),
         "foto_perfil": foto_perfil or FOTO_PADRAO,
         "data_cadastro": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "funcao": funcao,
-        "excluido": False
+        "role": funcao,
+        "ativo": True,
     }
 
-    usuarios.append(novo_usuario)
-    salvar_usuarios(usuarios)
+    db.collection("usuarios").document(str(novo_id)).set(novo_usuario)
 
-    return novo_usuario
+    return _converter_usuario(
+        db.collection("usuarios").document(str(novo_id)).get()
+    )
 
 
 def verificar_senha(usuario, senha):
@@ -206,13 +242,11 @@ def verificar_senha(usuario, senha):
     if not senha_hash:
         return False
 
-    return check_password_hash(senha_hash, senha)
+    return check_password_hash(senha_hash, senha or "")
 
 
 def editar_usuario(usuario_id, nome, email, senha=None, foto_perfil=None):
-    """Atualiza nome, e-mail, senha e, opcionalmente, a foto."""
-
-    usuarios = carregar_usuarios()
+    """Atualiza os dados de um usuário no Firestore."""
 
     nome = (nome or "").strip()
     email = (email or "").strip().lower()
@@ -224,44 +258,40 @@ def editar_usuario(usuario_id, nome, email, senha=None, foto_perfil=None):
     if "@" not in email or "." not in email.split("@")[-1]:
         raise ValueError("Informe um e-mail válido.")
 
-    usuario_alvo = None
-
-    for usuario in usuarios:
-
-        if usuario.get("id") == usuario_id:
-            usuario_alvo = usuario
-            break
+    usuario_alvo = buscar_usuario_por_id(usuario_id)
 
     if usuario_alvo is None or usuario_alvo.get("excluido", False):
         raise ValueError("Usuário não encontrado ou desativado.")
 
-    for usuario in usuarios:
+    usuario_com_email = buscar_usuario_por_email(email)
 
-        if (
-            usuario.get("id") != usuario_id
-            and usuario.get("email", "").strip().lower() == email
-        ):
-            raise ValueError("Este e-mail já está sendo utilizado.")
+    if (
+        usuario_com_email is not None
+        and usuario_com_email.get("id") != usuario_id
+    ):
+        raise ValueError("Este e-mail já está sendo utilizado.")
 
-    usuario_alvo["nome"] = nome
-    usuario_alvo["email"] = email
+    atualizacoes = {
+        "nome": nome,
+        "email": email,
+    }
 
     if senha:
-
         if len(senha) < 8:
             raise ValueError(
                 "A nova senha deve ter pelo menos 8 caracteres."
             )
 
-        usuario_alvo["senha_hash"] = generate_password_hash(
+        atualizacoes["senha_hash"] = generate_password_hash(
             senha,
             method="pbkdf2:sha256"
         )
 
     if foto_perfil:
-        usuario_alvo["foto_perfil"] = foto_perfil
+        atualizacoes["foto_perfil"] = foto_perfil
 
-    salvar_usuarios(usuarios)
+    db = obter_db()
+    db.collection("usuarios").document(str(usuario_id)).update(atualizacoes)
 
     return True
 
@@ -275,7 +305,7 @@ def alterar_funcao_usuario(usuario_id, nova_funcao, administrador_atual_id):
     usuarios = carregar_usuarios()
 
     alvo = next(
-        (u for u in usuarios if u.get("id") == usuario_id),
+        (usuario for usuario in usuarios if usuario.get("id") == usuario_id),
         None
     )
 
@@ -291,8 +321,10 @@ def alterar_funcao_usuario(usuario_id, nova_funcao, administrador_atual_id):
             "Não é possível remover o último administrador."
         )
 
-    alvo["funcao"] = nova_funcao
-    salvar_usuarios(usuarios)
+    db = obter_db()
+    db.collection("usuarios").document(str(usuario_id)).update(
+        {"role": nova_funcao}
+    )
 
     if usuario_id == administrador_atual_id:
         session["funcao"] = nova_funcao
@@ -301,12 +333,12 @@ def alterar_funcao_usuario(usuario_id, nova_funcao, administrador_atual_id):
 
 
 def excluir_usuario(usuario_id):
-    """Exclusão lógica: preserva o registro no banco."""
+    """Desativa a conta sem apagar o documento do Firestore."""
 
     usuarios = carregar_usuarios()
 
     alvo = next(
-        (u for u in usuarios if u.get("id") == usuario_id),
+        (usuario for usuario in usuarios if usuario.get("id") == usuario_id),
         None
     )
 
@@ -321,25 +353,25 @@ def excluir_usuario(usuario_id):
             "Não é possível excluir o último administrador."
         )
 
-    alvo["excluido"] = True
-    salvar_usuarios(usuarios)
+    db = obter_db()
+    db.collection("usuarios").document(str(usuario_id)).update(
+        {"ativo": False}
+    )
 
     return True
 
 
 def reativar_usuario(usuario_id):
+    """Reativa uma conta desativada."""
 
-    usuarios = carregar_usuarios()
+    usuario = buscar_usuario_por_id(usuario_id)
 
-    alvo = next(
-        (u for u in usuarios if u.get("id") == usuario_id),
-        None
-    )
-
-    if alvo is None or not alvo.get("excluido", False):
+    if usuario is None or not usuario.get("excluido", False):
         return False
 
-    alvo["excluido"] = False
-    salvar_usuarios(usuarios)
+    db = obter_db()
+    db.collection("usuarios").document(str(usuario_id)).update(
+        {"ativo": True}
+    )
 
     return True

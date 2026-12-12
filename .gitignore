@@ -1,7 +1,29 @@
-.env
-__pycache__/
-*.py[cod]
+# Ambiente virtual
 venv/
 .venv/
-serviceAccountKey.json
-firebase-adminsdk*.json
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Credenciais Firebase
+*serviceAccount*.json
+firebase-credentials.json
+credentials.json
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Logs
+*.log
+
+# Sistema
+.DS_Store
+Thumbs.db
+firebase_credentials.json
+portal-saude-e-bem-estar-firebase-adminsdk-fbsvc-1008881060.json
+
+# Backup local do banco de usuarios
+data/database.backup.json
