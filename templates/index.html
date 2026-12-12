@@ -1,4 +1,5 @@
-{% extends 'base.html' %}
+
+{% extends "base.html" %}
 
 {% block title %}
 Início
@@ -12,193 +13,111 @@ Início
         <span class="hero-tag">
             SAÚDE E BEM-ESTAR
         </span>
+
         <h1>
             Cuide de você.<br>
             <span>Sua saúde em primeiro lugar.</span>
         </h1>
+
         <p>
             Encontre ferramentas e informações que ajudam você
             a conhecer melhor sua saúde e cuidar do seu bem-estar.
         </p>
+
     </div>
 </section>
+
 <section class="calculadoras">
+
     <div class="section-heading">
+
         <span>FERRAMENTAS</span>
-        <h2>
-            Explore nossas calculadoras
-        </h2>
+
+        <h2>Calculadora de Saúde</h2>
+
         <p>
-            Utilize nossas ferramentas de maneira simples e rápida.
+            Informe seus dados para consultar seus indicadores.
         </p>
+
     </div>
 
     <div class="calculator-grid">
-        <div class="calculator-card">
-            <h3>
-                Calculadora Matemática
-            </h3>
-            <p>
-                Realize operações matemáticas de forma rápida e prática.
-            </p>
-
-            <form id="formMatematica">
-
-                <div class="form-group">
-                    <label for="a">
-                        Primeiro número
-                    </label>
-
-                    <input
-                        type="number"
-                        id="a"
-                        step="any"
-                        placeholder="Digite um número"
-                        required
-                    >
-                </div>
-
-                <div class="form-group">
-                    <label for="op">
-                        Operação
-                    </label>
-                    <select id="op" required>
-
-                        <option value="soma">
-                            Soma (+)
-                        </option>
-
-                        <option value="subtracao">
-                            Subtração (-)
-                        </option>
-
-                        <option value="multiplicacao">
-                            Multiplicação (×)
-                        </option>
-
-                        <option value="divisao">
-                            Divisão (÷)
-                        </option>
-
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label for="b">
-                        Segundo número
-                    </label>
-                    <input
-                        type="number"
-                        id="b"
-                        step="any"
-                        placeholder="Digite outro número"
-                        required
-                    >
-                </div>
-                <button type="submit" class="btn-primary">
-                    Calcular resultado →
-                </button>
-            </form>
-        </div>
 
         <div class="calculator-card">
-            <h3>
-                Calculadora de IMC
-            </h3>
+
+            <h3>IMC e composição corporal</h3>
+
             <p>
-                Descubra seu índice de massa corporal a partir
-                dos dados informados.
+                Consulte uma estimativa do seu índice de massa
+                corporal e percentual de gordura.
             </p>
-            <form id="formIMC">
+
+            <form
+                action="{{ url_for('calcular_publico') }}"
+                method="POST"
+            >
+
                 <div class="form-group">
-                    <label for="peso">
-                        Peso (kg)
-                    </label>
+                    <label for="peso">Peso (kg)</label>
+
                     <input
                         type="number"
                         id="peso"
+                        name="peso"
                         min="0.1"
-                        step="any"
+                        step="0.1"
                         placeholder="Ex.: 65"
                         required
                     >
                 </div>
+
                 <div class="form-group">
-                    <label for="altura">
-                        Altura (m)
-                    </label>
+                    <label for="altura">Altura (m)</label>
 
                     <input
                         type="number"
                         id="altura"
+                        name="altura"
                         min="0.1"
-                        step="any"
+                        step="0.01"
                         placeholder="Ex.: 1.70"
                         required
                     >
                 </div>
-                    <div class="form-group">
-                        <label for="idade">
-                            Idade
-                        </label>
 
-                        <input
-                            type="number"
-                            id="idade"
-                            min="1"
-                            placeholder="Ex.: 18"
-                            required
-                        >
-                    </div>
-                    <div class="form-group">
-                        <label for="sexo">
-                            Sexo
-                        </label>
+                <div class="form-group">
+                    <label for="idade">Idade</label>
 
-    <select id="sexo" required>
-        <option value="">Selecione</option>
-        <option value="masculino">Masculino</option>
-        <option value="feminino">Feminino</option>
-    </select>
-</div>
+                    <input
+                        type="number"
+                        id="idade"
+                        name="idade"
+                        min="1"
+                        placeholder="Informe sua idade"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="sexo">Sexo</label>
+
+                    <select id="sexo" name="sexo" required>
+                        <option value="">Selecione</option>
+                        <option value="masculino">Masculino</option>
+                        <option value="feminino">Feminino</option>
+                    </select>
+                </div>
 
                 <button type="submit" class="btn-primary">
-                    Calcular IMC →
+                    Calcular resultados →
                 </button>
+
             </form>
+
         </div>
+
     </div>
+
 </section>
-<script>
-
-document.getElementById("formMatematica").addEventListener("submit", function(event) {
-
-    event.preventDefault();
-
-    let a = document.getElementById("a").value;
-    let b = document.getElementById("b").value;
-    let op = document.getElementById("op").value;
-
-    window.location.href = "/math/" + op + "/" + a + "/" + b;
-
-});
-
-document.getElementById("formIMC").addEventListener("submit", function(event) {
-
-    event.preventDefault();
-
-    let peso = document.getElementById("peso").value;
-    let altura = document.getElementById("altura").value;
-    let idade = document.getElementById("idade").value;
-    let sexo = document.getElementById("sexo").value;
-
-    window.location.href =
-        "/imc/" + peso + "/" + altura +
-        "?idade=" + idade +
-        "&sexo=" + sexo;
-
-});
-
-</script>
 
 {% endblock %}

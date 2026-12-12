@@ -1,0 +1,498 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Meu Dashboard
+{% endblock %}
+
+{% block content %}
+
+<main class="dashboard-page">
+
+    <!-- TÍTULO DA PÁGINA -->
+
+    <section class="page-title">
+        <h1>Meu acompanhamento</h1>
+        <p>Acompanhe suas medidas e consulte seu histórico.</p>
+    </section>
+
+
+    <!-- MENSAGENS DO SISTEMA -->
+
+    {% with mensagens = get_flashed_messages(with_categories=true) %}
+
+        {% for categoria, mensagem in mensagens %}
+
+            <div class="alert alert-{{ categoria }}">
+                {{ mensagem }}
+            </div>
+
+        {% endfor %}
+
+    {% endwith %}
+
+
+    <!-- APRESENTAÇÃO DO USUÁRIO -->
+
+    <section class="dashboard-section">
+
+        <h2>Olá, {{ usuario.nome }}!</h2>
+
+        <p>
+            Aqui você pode registrar medições e consultar
+            seu histórico de acompanhamento.
+        </p>
+
+    </section>
+
+
+    <!-- REGISTRO DE MEDIDAS -->
+
+    <section class="dashboard-section">
+
+        <h2>Registrar nova medição</h2>
+
+        <form
+            action="{{ url_for('registrar_medida_rota') }}"
+            method="POST"
+            enctype="multipart/form-data"
+        >
+
+            <div class="form-group">
+
+                <label for="peso">Peso (kg)</label>
+
+                <input
+                    type="number"
+                    name="peso"
+                    id="peso"
+                    step="0.1"
+                    min="0.1"
+                    required
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="altura">Altura (m)</label>
+
+                <input
+                    type="number"
+                    name="altura"
+                    id="altura"
+                    step="0.01"
+                    min="0.1"
+                    required
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="periodicidade">Periodicidade</label>
+
+                <select
+                    name="periodicidade"
+                    id="periodicidade"
+                    required
+                >
+
+                    <option value="">Selecione</option>
+                    <option value="diaria">Diária</option>
+                    <option value="semanal">Semanal</option>
+                    <option value="quinzenal">Quinzenal</option>
+                    <option value="mensal">Mensal</option>
+
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="foto_evolucao">Foto da medição</label>
+
+                <input
+                    type="file"
+                    name="foto_evolucao"
+                    id="foto_evolucao"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    required
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="observacoes">Observações</label>
+
+                <textarea
+                    name="observacoes"
+                    id="observacoes"
+                    rows="3"
+                ></textarea>
+
+            </div>
+
+
+            <button type="submit" class="btn-primary">
+                Registrar medição
+            </button>
+
+        </form>
+
+    </section>
+
+
+    <!-- GRÁFICO DE EVOLUÇÃO -->
+
+    <section class="dashboard-section">
+
+        <h2>Histórico de medições</h2>
+
+        {% if historico %}
+
+            <canvas id="graficoEvolucao"></canvas>
+
+        {% else %}
+
+            <p>
+                Registre sua primeira medição para visualizar
+                o gráfico de acompanhamento.
+            </p>
+
+        {% endif %}
+
+    </section>
+
+
+    <!-- METAS -->
+
+    <section class="dashboard-section">
+
+        <h2>Minhas metas</h2>
+
+
+        <!-- FORMULÁRIO DE CRIAÇÃO -->
+
+        <form
+            action="{{ url_for('criar_meta_rota') }}"
+            method="POST"
+        >
+
+            <div class="form-group">
+
+                <label for="titulo_meta">Descrição da meta</label>
+
+                <input
+                    type="text"
+                    name="titulo"
+                    id="titulo_meta"
+                    maxlength="150"
+                    required
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="tipo_meta">Indicador da meta</label>
+
+                <select
+                    name="tipo"
+                    id="tipo_meta"
+                    required
+                >
+
+                    <option value="peso">Peso (kg)</option>
+                    <option value="gordura">Gordura corporal (%)</option>
+
+                </select>
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="valor_alvo_meta">Valor-alvo</label>
+
+                <input
+                    type="number"
+                    name="valor_alvo"
+                    id="valor_alvo_meta"
+                    step="0.1"
+                    min="0.1"
+                    required
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="prazo_meta">Prazo</label>
+
+                <input
+                    type="date"
+                    name="prazo"
+                    id="prazo_meta"
+                    required
+                >
+
+            </div>
+
+
+            <button type="submit" class="btn-primary">
+                Criar meta
+            </button>
+
+        </form>
+
+
+        <!-- LISTA DE METAS -->
+
+        <div class="goals-list">
+
+            {% for meta in metas %}
+
+                <article class="goal-card">
+
+                    <h3>{{ meta.titulo }}</h3>
+
+
+                    <p>
+                        Indicador:
+                        {{ "Peso (kg)" if meta.get("tipo", "peso") == "peso" else "Gordura corporal (%)" }}
+                    </p>
+
+
+                    <p>
+                        Valor-alvo: {{ meta.valor_alvo }}
+                    </p>
+
+
+                    <p>
+                        Prazo: {{ meta.prazo }}
+                    </p>
+
+
+                    <p>
+                        Situação:
+                        {{ "Concluída" if meta.concluida else "Em andamento" }}
+                    </p>
+
+
+                    <!-- CONCLUIR OU REABRIR META -->
+
+                    <form
+                        action="{{ url_for('alterar_status_meta_rota', meta_id=meta.meta_id) }}"
+                        method="POST"
+                    >
+
+                        <input
+                            type="hidden"
+                            name="concluida"
+                            value="{{ 'false' if meta.concluida else 'true' }}"
+                        >
+
+                        <button type="submit" class="btn-secondary">
+
+                            {{ "Reabrir meta" if meta.concluida else "Concluir meta" }}
+
+                        </button>
+
+                    </form>
+
+
+                    <!-- EDITAR META -->
+
+                    <form
+                        action="{{ url_for('editar_meta_rota', meta_id=meta.meta_id) }}"
+                        method="POST"
+                    >
+
+                        <div class="form-group">
+
+                            <label>Título da meta</label>
+
+                            <input
+                                type="text"
+                                name="titulo"
+                                value="{{ meta.titulo }}"
+                                maxlength="150"
+                                required
+                            >
+
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label>Indicador da meta</label>
+
+                            <select name="tipo" required>
+
+                                <option
+                                    value="peso"
+                                    {% if meta.get("tipo", "peso") == "peso" %}selected{% endif %}
+                                >
+                                    Peso (kg)
+                                </option>
+
+
+                                <option
+                                    value="gordura"
+                                    {% if meta.get("tipo") == "gordura" %}selected{% endif %}
+                                >
+                                    Gordura corporal (%)
+                                </option>
+
+                            </select>
+
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label>Valor-alvo</label>
+
+                            <input
+                                type="number"
+                                name="valor_alvo"
+                                value="{{ meta.valor_alvo }}"
+                                step="0.1"
+                                min="0.1"
+                                required
+                            >
+
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label>Prazo</label>
+
+                            <input
+                                type="date"
+                                name="prazo"
+                                value="{{ meta.prazo }}"
+                                required
+                            >
+
+                        </div>
+
+
+                        <button type="submit" class="btn-secondary">
+                            Salvar alterações
+                        </button>
+
+                    </form>
+
+
+                    <!-- EXCLUIR META -->
+
+                    <form
+                        action="{{ url_for('excluir_meta_rota', meta_id=meta.meta_id) }}"
+                        method="POST"
+                    >
+
+                        <button type="submit" class="btn-danger">
+                            Excluir meta
+                        </button>
+
+                    </form>
+
+                </article>
+
+            {% else %}
+
+                <p>Você ainda não criou metas.</p>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+
+    <!-- LINHA DO TEMPO -->
+
+    <section class="dashboard-section">
+
+        <h2>Histórico fotográfico</h2>
+
+        <div class="timeline">
+
+            {% for item in historico %}
+
+                <article class="timeline-item">
+
+
+                    {% if item.url_foto %}
+
+                        <img
+                            src="{{ url_for('static', filename=item.url_foto|replace('static/', '')) }}"
+                            alt="Foto associada à medição"
+                        >
+
+                    {% endif %}
+
+
+                    <h3>
+                        {{ item.data_formatada }}
+                    </h3>
+
+
+                    <p>
+                        Peso: {{ item.peso }} kg
+                    </p>
+
+
+                    <p>
+                        IMC: {{ item.imc }}
+                    </p>
+
+
+                    <p>
+                        Gordura estimada:
+                        {{ item.percentual_gordura if item.percentual_gordura is not none else "Não calculada" }}
+                    </p>
+
+
+                    {% if item.observacoes %}
+
+                        <p>
+                            Observações: {{ item.observacoes }}
+                        </p>
+
+                    {% endif %}
+
+                </article>
+
+            {% else %}
+
+                <p>
+                    Você ainda não possui medições registradas.
+                </p>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+</main>
+
+
+<!-- DADOS UTILIZADOS PELO GRÁFICO -->
+
+<script type="application/json" id="dadosGraficoEvolucao">
+    {{ dados_grafico | tojson }}
+</script>
+
+{% endblock %}

@@ -50,12 +50,12 @@ Login
                     >
                     <button
                         type="button"
-                        id="mostrarSenha"
+                        data-toggle-password="senha"
                     >
                         Mostrar
                     </button>
                 </div>
-                <p id="avisoCapsLock" class="caps-warning">
+                <p  id="avisoCapsLock" class="caps-warning" hidden>
                     Caps Lock está ativado.
                 </p>
             </div>
@@ -69,39 +69,5 @@ Login
         </div>
     </div>
 </div>
-<script>
-
-const senha = document.getElementById("senha");
-const botaoSenha = document.getElementById("mostrarSenha");
-const avisoCapsLock = document.getElementById("avisoCapsLock");
-
-botaoSenha.addEventListener("click", function() {
-
-    if (senha.type === "password") {
-        senha.type = "text";
-        botaoSenha.textContent = "Ocultar";
-    } else {
-        senha.type = "password";
-        botaoSenha.textContent = "Mostrar";
-    }
-});
-function verificarCapsLock(event) {
-
-    const ativado = event.getModifierState("CapsLock");
-    avisoCapsLock.style.display = ativado ? "block" : "none";
-
-}
-senha.addEventListener("keydown", verificarCapsLock);
-senha.addEventListener("keyup", verificarCapsLock);
-senha.addEventListener("focus", function(event) {
-    if (event.getModifierState) {
-        verificarCapsLock(event);
-    }
-});
-
-senha.addEventListener("blur", function() {
-    avisoCapsLock.style.display = "none";
-});
-</script>
 
 {% endblock %}

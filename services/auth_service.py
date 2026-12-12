@@ -245,12 +245,25 @@ def verificar_senha(usuario, senha):
     return check_password_hash(senha_hash, senha or "")
 
 
-def editar_usuario(usuario_id, nome, email, senha=None, foto_perfil=None):
+def editar_usuario(
+    usuario_id,
+    nome,
+    email,
+    senha=None,
+    foto_perfil=None,
+    idade=None,
+    sexo=None,
+    altura=None):
+
     """Atualiza os dados de um usuário no Firestore."""
 
-    nome = (nome or "").strip()
-    email = (email or "").strip().lower()
-    senha = senha or ""
+    nome = request.form.get("nome", "").strip()
+    email = request.form.get("email", "").strip().lower()
+    senha = request.form.get("senha", "")
+
+    idade = request.form.get("idade", "")
+    sexo = request.form.get("sexo", "").strip().lower()
+    altura = request.form.get("altura", "")
 
     if not nome or not email:
         raise ValueError("Nome e e-mail são obrigatórios.")

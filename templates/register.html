@@ -76,6 +76,69 @@ Cadastro
 
             </div>
 
+                        
+            <!-- Idade -->
+            <div class="form-group">
+
+                <label for="idade">Idade</label>
+
+                <input
+                    type="number"
+                    id="idade"
+                    name="idade"
+                    min="1"
+                    placeholder="Digite sua idade"
+                    value="{{ idade or '' }}"
+                    required
+                >
+
+            </div>
+
+            <!-- Sexo -->
+            <div class="form-group">
+
+                <label for="sexo">Sexo</label>
+
+                <select
+                    id="sexo"
+                    name="sexo"
+                    required
+                >
+
+                    <option value="">Selecione</option>
+
+                    <option value="masculino"
+                        {% if sexo == 'masculino' %}selected{% endif %}>
+                        Masculino
+                    </option>
+
+                    <option value="feminino"
+                        {% if sexo == 'feminino' %}selected{% endif %}>
+                        Feminino
+                    </option>
+
+                </select>
+
+            </div>
+
+            <!-- Altura -->
+            <div class="form-group">
+
+                <label for="altura">Altura (m)</label>
+
+                <input
+                    type="number"
+                    id="altura"
+                    name="altura"
+                    min="0.1"
+                    step="0.01"
+                    placeholder="Ex.: 1.70"
+                    value="{{ altura or '' }}"
+                    required
+                >
+
+            </div>
+
 
             <!-- Senha -->
             <div class="form-group">
@@ -95,7 +158,7 @@ Cadastro
 
                     <button
                         type="button"
-                        onclick="alternarSenha('senha', this)"
+                        data-toggle-password="senha"
                     >
                         Mostrar
                     </button>
@@ -125,7 +188,7 @@ Cadastro
 
                     <button
                         type="button"
-                        onclick="alternarSenha('confirmar_senha', this)"
+                        data-toggle-password="confirmar_senha"
                     >
                         Mostrar
                     </button>
@@ -202,29 +265,5 @@ Cadastro
     </div>
 
 </div>
-
-
-<!-- Script para mostrar/ocultar senha -->
-<script>
-
-function alternarSenha(id, botao) {
-
-    const campo = document.getElementById(id);
-
-    if (campo.type === "password") {
-
-        campo.type = "text";
-        botao.textContent = "Ocultar";
-
-    } else {
-
-        campo.type = "password";
-        botao.textContent = "Mostrar";
-
-    }
-
-}
-
-</script>
 
 {% endblock %}

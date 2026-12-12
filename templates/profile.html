@@ -54,6 +54,23 @@ Meu Perfil
 
         <div class="profile-data-grid">
 
+        <div>
+            <span>Idade</span>
+            <strong>{{ usuario.idade or "Não informada" }}</strong>
+        </div>
+
+        <div>
+            <span>Sexo</span>
+            <strong>{{ usuario.sexo|capitalize if usuario.sexo else "Não informado" }}</strong>
+        </div>
+
+        <div>
+            <span>Altura</span>
+            <strong>
+                {{ usuario.altura ~ " m" if usuario.altura else "Não informada" }}
+            </strong>
+        </div>
+
             <div>
                 <span>Nome completo</span>
                 <strong>{{ nome }}</strong>
@@ -91,14 +108,21 @@ Meu Perfil
         <h2>Minhas metas</h2>
 
         <ul>
-            <li>Melhorar a saúde</li>
-            <li>Manter uma rotina saudável</li>
-            <li>Acompanhar o IMC</li>
+            {% for meta in metas %}
+                <li>
+                    {{ meta.titulo }} —
+                    {{ "Concluída" if meta.concluida else "Em andamento" }}
+                </li>
+            {% else %}
+                <li>Você ainda não criou metas.</li>
+            {% endfor %}
         </ul>
+        <a href="{{ url_for('dashboard') }}" class="btn-primary profile-button">
+             
+            Acessar meu acompanhamento
+        </a>
 
     </section>
-
-
     <section class="profile-card">
 
         <h2>Meu IMC</h2>

@@ -24,7 +24,7 @@ def _converter_meta(documento):
     return dados
 
 
-def criar_meta(user_id, titulo, valor_alvo, prazo):
+def criar_meta(user_id, titulo, valor_alvo, prazo, tipo="peso"):
     """Cria uma meta vinculada ao usuário."""
 
     if user_id is None:
@@ -60,6 +60,11 @@ def criar_meta(user_id, titulo, valor_alvo, prazo):
     if data_prazo < datetime.now().date():
         raise ValueError("O prazo não pode estar no passado.")
 
+    tipo = (tipo or "peso").strip().lower()
+
+    if tipo not in ("peso", "gordura"):
+        raise ValueError("Tipo de meta inválido.")
+
     meta_id = uuid.uuid4().hex
 
     dados = {
@@ -69,7 +74,8 @@ def criar_meta(user_id, titulo, valor_alvo, prazo):
         "valor_alvo": valor_alvo,
         "prazo": data_prazo.isoformat(),
         "concluida": False,
-        "data_criacao": firestore.SERVER_TIMESTAMP
+        "data_criacao": firestore.SERVER_TIMESTAMP,
+        "tipo": tipo,
     }
 
     db = obter_db()
@@ -147,7 +153,7 @@ def buscar_meta_por_id(user_id, meta_id):
     return meta
 
 
-def editar_meta(user_id, meta_id, titulo, valor_alvo, prazo):
+def editar_meta(user_id, meta_id, titulo, valor_alvo, prazo, tipo=None):
     """Edita uma meta pertencente ao usuário."""
 
     meta = buscar_meta_por_id(user_id, meta_id)
@@ -182,13 +188,25 @@ def editar_meta(user_id, meta_id, titulo, valor_alvo, prazo):
     if data_prazo < datetime.now().date():
         raise ValueError("O prazo não pode estar no passado.")
 
-    db = obter_db()
-
-    db.collection(COLECAO_METAS).document(str(meta_id)).update({
+    atualizacoes = {
         "titulo": titulo,
         "valor_alvo": valor_alvo,
         "prazo": data_prazo.isoformat()
-    })
+    }
+
+    if tipo is not None:
+        tipo = str(tipo).strip().lower()
+
+        if tipo not in ("peso", "gordura"):
+            raise ValueError("Tipo de meta inválido.")
+
+        atualizacoes["tipo"] = tipo
+
+    db = obter_db()
+
+    db.collection(COLECAO_METAS).document(str(meta_id)).update(
+        atualizacoes
+    )
 
     return True
 

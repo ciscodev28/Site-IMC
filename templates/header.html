@@ -20,6 +20,10 @@
                     Perfil
                 </a>
 
+                <a href="{{ url_for('dashboard') }}">
+                    Meu acompanhamento
+                </a>
+
                 {% if session.get('funcao') == 'admin' %}
 
                     <a href="{{ url_for('painel_admin') }}">
