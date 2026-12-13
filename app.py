@@ -1,7 +1,5 @@
 
 import os
-import tempfile
-import tempfile
 import uuid
 import math
 
@@ -23,9 +21,7 @@ from services.saude_service import (
     obter_recomendacao
 )
 
-from services.auth_service import buscar_usuario_por_id
 
-from services.tracking_service import registrar_medida
 
 
 
@@ -53,7 +49,6 @@ csrf = CSRFProtect(app)
 
 
 from config.settings import (
-    ARQUIVO_BANCO,
     FOTO_PADRAO,
     UPLOAD_FOLDER,
     UPLOAD_EVOLUCAO_FOLDER,
@@ -209,11 +204,8 @@ def processar_calculo_imc(
     idade=None,
     sexo=None,
     periodicidade=None,
-    observacoes="",
-    arquivo_foto=None
+    observacoes=""
 ):
-
-    # Validar peso e altura.
     try:
         peso = float(peso)
         altura = float(altura)
@@ -226,7 +218,6 @@ def processar_calculo_imc(
     if peso <= 0 or altura <= 0:
         abort(400)
 
-    # Validar idade.
     if idade in ("", None):
         idade = None
     else:
@@ -238,7 +229,6 @@ def processar_calculo_imc(
         if idade <= 0:
             abort(400)
 
-    # Validar sexo.
     if sexo in ("", None):
         sexo = None
     else:
@@ -247,7 +237,6 @@ def processar_calculo_imc(
         if sexo not in ("masculino", "feminino"):
             abort(400)
 
-    # Validar periodicidade.
     periodicidades_permitidas = (
         "diaria",
         "semanal",
@@ -263,13 +252,11 @@ def processar_calculo_imc(
         if periodicidade not in periodicidades_permitidas:
             abort(400)
 
-    # Validar observacoes.
     observacoes = (observacoes or "").strip()
 
     if len(observacoes) > 1000:
         abort(400)
 
-    # Calcular IMC.
     resultado = calcular_imc(peso, altura)
 
     imc_calculado = resultado["imc"]
@@ -289,70 +276,6 @@ def processar_calculo_imc(
         classificacao_gordura = gordura["classificacao_gordura"]
 
     recomendacao = obter_recomendacao(classificacao)
-
-    # Verificar usuario autenticado.
-    usuario_id = session.get("user_id")
-
-    if usuario_id is not None:
-
-        usuario = buscar_usuario_por_id(usuario_id)
-
-        if usuario is None or usuario.get("excluido", False):
-            session.clear()
-            usuario_id = None
-
-    # Registrar medida somente para usuario ativo.
-    if usuario_id is not None:
-
-        caminho_foto = None
-        historico_id = uuid.uuid4().hex
-
-        try:
-
-            if arquivo_foto and arquivo_foto.filename:
-
-                caminho_foto = salvar_foto_evolucao(
-                    arquivo_foto,
-                    usuario_id,
-                    historico_id
-                )
-
-            registrar_medida(
-                user_id=usuario_id,
-                peso=peso,
-                altura=altura,
-                idade=idade,
-                sexo=sexo,
-                imc=imc_calculado,
-                classificacao_imc=classificacao,
-                percentual_gordura=percentual_gordura,
-                classificacao_gordura=classificacao_gordura,
-                periodicidade=periodicidade,
-                url_foto=caminho_foto,
-                observacoes=observacoes,
-                historico_id=historico_id
-            )
-
-        except Exception as erro:
-
-            # Remover foto caso o registro no Firebase falhe.
-            if caminho_foto:
-
-                caminho_completo = os.path.join(
-                    os.path.dirname(os.path.abspath(__file__)),
-                    caminho_foto
-                )
-
-                if os.path.exists(caminho_completo):
-                    os.remove(caminho_completo)
-
-            if isinstance(erro, ValueError):
-
-                flash(str(erro), "error")
-
-                return redirect(url_for("inicio"))
-
-            raise
 
     return render_template(
         "imc.html",
@@ -399,8 +322,7 @@ def calcular_imc_formulario():
         idade=request.form.get("idade", type=int),
         sexo=request.form.get("sexo"),
         periodicidade=request.form.get("periodicidade"),
-        observacoes=request.form.get("observacoes", ""),
-        arquivo_foto=request.files.get("foto_evolucao")
+        observacoes=request.form.get("observacoes", "")
     )
 
 
@@ -423,8 +345,7 @@ def imc_novo():
             idade=dados.get("idade", type=int),
             sexo=dados.get("sexo"),
             periodicidade=dados.get("periodicidade"),
-            observacoes=dados.get("observacoes", ""),
-            arquivo_foto=request.files.get("foto_evolucao")
+            observacoes=dados.get("observacoes", "")
         )
 
     return redirect(

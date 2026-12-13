@@ -156,9 +156,23 @@ Meu Dashboard
 
         <h2>Histórico de medições</h2>
 
-        {% if historico %}
+{% if historico %}
 
-            <canvas id="graficoEvolucao"></canvas>
+    <div class="form-group">
+        <label for="filtroPeriodicidadeGrafico">
+            Filtrar histórico:
+        </label>
+
+        <select id="filtroPeriodicidadeGrafico">
+            <option value="todas">Todas as medições</option>
+            <option value="diaria">Diária</option>
+            <option value="semanal">Semanal</option>
+            <option value="quinzenal">Quinzenal</option>
+            <option value="mensal">Mensal</option>
+        </select>
+    </div>
+
+    <canvas id="graficoEvolucao"></canvas>
 
         {% else %}
 

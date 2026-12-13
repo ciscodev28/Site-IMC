@@ -77,6 +77,10 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
         usuario_id = session["user_id"]
         usuario = buscar_usuario_por_id(usuario_id)
 
+        if usuario is None or usuario.get("excluido", False):
+            session.clear()
+            abort(401)
+
         if request.method == "POST":
 
             nome = request.form.get("nome", "")
@@ -188,6 +192,10 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
             ],
             "pesos": [
                 item.get("peso")
+                for item in historico_grafico
+            ],
+            "periodicidades": [
+                item.get("periodicidade")
                 for item in historico_grafico
             ],
             "gorduras": [

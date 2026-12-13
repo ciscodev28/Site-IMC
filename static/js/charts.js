@@ -2,12 +2,12 @@
 document.addEventListener("DOMContentLoaded", () => {
 
     const canvas = document.getElementById("graficoEvolucao");
+    const filtro = document.getElementById("filtroPeriodicidadeGrafico");
 
     if (!canvas || typeof Chart === "undefined") {
         return;
     }
 
-    // Buscar os dados enviados pelo Flask.
     const elementoDados = document.getElementById("dadosGraficoEvolucao");
 
     if (!elementoDados) {
@@ -27,87 +27,130 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
-    const datasets = [
-        {
-            label: "Peso (kg)",
-            data: dados.pesos || [],
-            yAxisID: "y",
-            tension: 0.3
-        },
-        {
-            label: "Gordura corporal (%)",
-            data: dados.gorduras || [],
-            yAxisID: "y1",
-            tension: 0.3
-        }
-    ];
+    const labelsOriginais = dados.labels || [];
+    const pesosOriginais = dados.pesos || [];
+    const gordurasOriginais = dados.gorduras || [];
+    const periodicidadesOriginais = dados.periodicidades || [];
 
-    // Adicionar as metas como linhas de referência.
-    (dados.metas || []).forEach((meta) => {
+    let grafico;
 
-        if (
-            meta.concluida ||
-            !["peso", "gordura"].includes(meta.tipo)
-        ) {
+    function atualizarGrafico(periodicidadeSelecionada = "todas") {
+
+        const indices = labelsOriginais
+            .map((_, indice) => indice)
+            .filter((indice) => {
+
+                if (periodicidadeSelecionada === "todas") {
+                    return true;
+                }
+
+                return periodicidadesOriginais[indice] === periodicidadeSelecionada;
+            });
+
+        const labels = indices.map((indice) => labelsOriginais[indice]);
+        const pesos = indices.map((indice) => pesosOriginais[indice]);
+        const gorduras = indices.map((indice) => gordurasOriginais[indice]);
+
+        const datasets = [
+            {
+                label: "Peso (kg)",
+                data: pesos,
+                yAxisID: "y",
+                tension: 0.3
+            },
+            {
+                label: "Gordura corporal (%)",
+                data: gorduras,
+                yAxisID: "y1",
+                tension: 0.3
+            }
+        ];
+
+        // Adicionar metas ativas como linhas de referência.
+        (dados.metas || []).forEach((meta) => {
+
+            if (
+                meta.concluida ||
+                !["peso", "gordura"].includes(meta.tipo)
+            ) {
+                return;
+            }
+
+            datasets.push({
+                label: "Meta: " + meta.titulo,
+                data: labels.map(() => meta.valor_alvo),
+                yAxisID: meta.tipo === "peso" ? "y" : "y1",
+                borderDash: [6, 6],
+                pointRadius: 0,
+                tension: 0
+            });
+
+        });
+
+        if (grafico) {
+
+            grafico.data.labels = labels;
+            grafico.data.datasets = datasets;
+            grafico.update();
+
             return;
         }
 
-        datasets.push({
-            label: "Meta: " + meta.titulo,
-            data: (dados.labels || []).map(() => meta.valor_alvo),
-            yAxisID: meta.tipo === "peso" ? "y" : "y1",
-            borderDash: [6, 6],
-            pointRadius: 0,
-            tension: 0
-        });
+        grafico = new Chart(canvas, {
 
-    });
+            type: "line",
 
-    new Chart(canvas, {
-
-        type: "line",
-
-        data: {
-            labels: dados.labels || [],
-            datasets: datasets
-        },
-
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-
-            interaction: {
-                mode: "index",
-                intersect: false
+            data: {
+                labels: labels,
+                datasets: datasets
             },
 
-            scales: {
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
 
-                y: {
-                    type: "linear",
-                    position: "left",
-                    title: {
-                        display: true,
-                        text: "Peso (kg)"
-                    }
+                interaction: {
+                    mode: "index",
+                    intersect: false
                 },
 
-                y1: {
-                    type: "linear",
-                    position: "right",
-                    title: {
-                        display: true,
-                        text: "Gordura corporal (%)"
+                scales: {
+
+                    y: {
+                        type: "linear",
+                        position: "left",
+                        title: {
+                            display: true,
+                            text: "Peso (kg)"
+                        }
                     },
-                    grid: {
-                        drawOnChartArea: false
+
+                    y1: {
+                        type: "linear",
+                        position: "right",
+                        title: {
+                            display: true,
+                            text: "Gordura corporal (%)"
+                        },
+                        grid: {
+                            drawOnChartArea: false
+                        }
                     }
+
                 }
 
             }
 
-        }
+        });
 
-    });
+    }
+
+    atualizarGrafico();
+
+    if (filtro) {
+        filtro.addEventListener("change", () => {
+            atualizarGrafico(filtro.value);
+        });
+    }
 
 });

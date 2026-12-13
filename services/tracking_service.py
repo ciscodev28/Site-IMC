@@ -43,6 +43,16 @@ def registrar_medida(
     if user_id is None:
         raise ValueError("O usuário é obrigatório.")
 
+    if not isinstance(url_foto, str) or not url_foto.strip():
+        raise ValueError("A foto da medição é obrigatória.")
+
+    observacoes = (observacoes or "").strip()
+
+    if len(observacoes) > 1000:
+        raise ValueError(
+            "As observações devem ter no máximo 1000 caracteres."
+        )
+
     valores = {
         "peso": peso,
         "altura": altura,
@@ -120,7 +130,7 @@ def registrar_medida(
         "classificacao_gordura": classificacao_gordura,
         "periodicidade": periodicidade,
         "url_foto": url_foto,
-        "observacoes": (observacoes or "").strip(),
+        "observacoes": observacoes,
         "data_registro": firestore.SERVER_TIMESTAMP,
         "historico_id": historico_id
     }
