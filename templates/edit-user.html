@@ -36,7 +36,7 @@ Editar usuário
         {% endwith %}
 
         <form
-            action="{% if admin_editando %}{{ url_for('rota_editar_usuario_admin', usuario_id=usuario.id) }}{% else %}{{ url_for('editar_perfil') }}{% endif %}"
+            action="{% if admin_editando %}{{ url_for('admin.rota_editar_usuario_admin', usuario_id=usuario.id) }}{% else %}{{ url_for('user.editar_perfil') }}{% endif %}"
             method="POST"
             enctype="multipart/form-data"
         >
@@ -240,14 +240,14 @@ Editar usuário
 
             {% if admin_editando %}
 
-                <a href="{{ url_for('painel_admin') }}"
+                <a href="{{ url_for('admin.painel_admin') }}"
                    class="btn-secondary cancel-button">
                     Cancelar
                 </a>
 
             {% else %}
 
-                <a href="{{ url_for('perfil') }}"
+                <a href="{{ url_for('user.perfil') }}"
                    class="btn-secondary cancel-button">
                     Cancelar
                 </a>

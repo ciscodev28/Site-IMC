@@ -3,46 +3,46 @@
 
     <div class="header-container">
 
-        <a href="{{ url_for('inicio') }}" class="logo">
+        <a href="{{ url_for('public.inicio') }}" class="logo">
             <span class="logo-icon">+</span>
             <span>Saúde<span>&</span>Bem-Estar</span>
         </a>
 
         <nav class="navbar">
 
-            <a href="{{ url_for('inicio') }}">Início</a>
+            <a href="{{ url_for('public.inicio') }}">Início</a>
 
-            <a href="{{ url_for('sobre') }}">Sobre</a>
+            <a href="{{ url_for('public.sobre') }}">Sobre</a>
 
             {% if session.get('user_id') %}
 
-                <a href="{{ url_for('perfil') }}" class="profile-link">
+                <a href="{{ url_for('user.perfil') }}" class="profile-link">
                     Perfil
                 </a>
 
-                <a href="{{ url_for('dashboard') }}">
+                <a href="{{ url_for('user.dashboard') }}">
                     Meu acompanhamento
                 </a>
 
-                {% if session.get('funcao') == 'admin' %}
+                {% if session.get('role') == 'admin' %}
 
-                    <a href="{{ url_for('painel_admin') }}">
+                    <a href="{{ url_for('admin.painel_admin') }}">
                         Administração
                     </a>
 
                 {% endif %}
 
-                <a href="{{ url_for('logout') }}">
+                <a href="{{ url_for('auth.logout') }}">
                     Sair
                 </a>
 
             {% else %}
 
-                <a href="{{ url_for('login') }}">
+                <a href="{{ url_for('auth.login') }}">
                     Login
                 </a>
 
-                <a href="{{ url_for('cadastro') }}">
+                <a href="{{ url_for('auth.cadastro') }}">
                     Cadastro
                 </a>
 

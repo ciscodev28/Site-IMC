@@ -53,7 +53,7 @@ Meu Dashboard
         <h2>Registrar nova medição</h2>
 
         <form
-            action="{{ url_for('registrar_medida_rota') }}"
+            action="{{ url_for('user.registrar_medida_rota') }}"
             method="POST"
             enctype="multipart/form-data"
         >
@@ -196,7 +196,7 @@ Meu Dashboard
         <!-- FORMULÁRIO DE CRIAÇÃO -->
 
         <form
-            action="{{ url_for('criar_meta_rota') }}"
+            action="{{ url_for('user.criar_meta_rota') }}"
             method="POST"
         >
 
@@ -308,7 +308,7 @@ Meu Dashboard
                     <!-- CONCLUIR OU REABRIR META -->
 
                     <form
-                        action="{{ url_for('alterar_status_meta_rota', meta_id=meta.meta_id) }}"
+                        action="{{ url_for('user.alterar_status_meta_rota', meta_id=meta.meta_id) }}"
                         method="POST"
                     >
 
@@ -332,7 +332,7 @@ Meu Dashboard
                     <!-- EDITAR META -->
 
                     <form
-                        action="{{ url_for('editar_meta_rota', meta_id=meta.meta_id) }}"
+                        action="{{ url_for('user.editar_meta_rota', meta_id=meta.meta_id) }}"
                         method="POST"
                     >
 
@@ -419,7 +419,7 @@ Meu Dashboard
                     <!-- EXCLUIR META -->
 
                     <form
-                        action="{{ url_for('excluir_meta_rota', meta_id=meta.meta_id) }}"
+                        action="{{ url_for('user.excluir_meta_rota', meta_id=meta.meta_id) }}"
                         method="POST"
                     >
 

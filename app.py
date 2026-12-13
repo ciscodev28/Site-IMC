@@ -1,33 +1,23 @@
-
 import os
 import uuid
-import math
 
-from routes.user_routes import registrar_rotas as registrar_rotas_user
-from flask import (
-    Flask, render_template, request, redirect,
-    url_for, session, flash, abort
-)
-
+from flask import Flask
 from flask_wtf.csrf import CSRFProtect
-
 from werkzeug.utils import secure_filename
-
 from dotenv import load_dotenv
 
-from services.saude_service import (
-    calcular_imc,
-    calcular_gordura_corporal,
-    obter_recomendacao
+from config.settings import (
+    FOTO_PADRAO,
+    UPLOAD_FOLDER,
+    UPLOAD_EVOLUCAO_FOLDER,
+    EXTENSOES_PERMITIDAS,
+    MAX_CONTENT_LENGTH
 )
 
-
-
-
-
-from routes.auth_routes import registrar_rotas as registrar_rotas_auth
-from routes.public_routes import registrar_rotas as registrar_rotas_public
-from routes.admin_routes import registrar_rotas as registrar_rotas_admin
+from routes.public_routes import public_bp
+from routes.auth_routes import criar_blueprint_auth
+from routes.user_routes import criar_blueprint_user
+from routes.admin_routes import criar_blueprint_admin
 
 
 # ============================================================
@@ -44,19 +34,9 @@ if not app.secret_key:
         "Configure uma SECRET_KEY forte no arquivo .env"
     )
 
-csrf = CSRFProtect(app)
-
-
-
-from config.settings import (
-    FOTO_PADRAO,
-    UPLOAD_FOLDER,
-    UPLOAD_EVOLUCAO_FOLDER,
-    EXTENSOES_PERMITIDAS,
-    MAX_CONTENT_LENGTH
-)
-
 app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
+
+csrf = CSRFProtect(app)
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(UPLOAD_EVOLUCAO_FOLDER, exist_ok=True)
@@ -91,7 +71,7 @@ def validar_conteudo_imagem(arquivo, extensao):
 
 
 # ============================================================
-# FUNCAO PARA SALVAR FOTO DE PERFIL
+# SALVAR FOTO DE PERFIL
 # ============================================================
 
 def salvar_foto_perfil(arquivo):
@@ -124,7 +104,7 @@ def salvar_foto_perfil(arquivo):
 
 
 # ============================================================
-# FUNCAO PARA SALVAR FOTO DE EVOLUCAO
+# SALVAR FOTO DE EVOLUCAO
 # ============================================================
 
 def salvar_foto_evolucao(arquivo, user_id, historico_id):
@@ -170,195 +150,24 @@ def salvar_foto_evolucao(arquivo, user_id, historico_id):
 
 
 # ============================================================
-# PAGINAS PUBLICAS
+# REGISTRO DOS BLUEPRINTS
 # ============================================================
 
-registrar_rotas_auth(app, salvar_foto_perfil)
+app.register_blueprint(public_bp)
 
-registrar_rotas_public(
-    app,
-    calcular_imc,
-    calcular_gordura_corporal,
-    obter_recomendacao
+app.register_blueprint(criar_blueprint_auth(salvar_foto_perfil))
+
+app.register_blueprint(
+    criar_blueprint_user(
+        FOTO_PADRAO,
+        salvar_foto_perfil,
+        salvar_foto_evolucao
+    )
 )
 
-registrar_rotas_user(
-    app,
-    FOTO_PADRAO,
-    salvar_foto_perfil,
-    salvar_foto_evolucao
+app.register_blueprint(
+    criar_blueprint_admin(salvar_foto_perfil)
 )
-registrar_rotas_admin(
-    app,
-    salvar_foto_perfil
-)
-
-
-# ============================================================
-# CALCULADORA DE IMC E REGISTRO DE HISTORICO
-# ============================================================
-
-def processar_calculo_imc(
-    peso,
-    altura,
-    idade=None,
-    sexo=None,
-    periodicidade=None,
-    observacoes=""
-):
-    try:
-        peso = float(peso)
-        altura = float(altura)
-    except (ValueError, TypeError):
-        abort(400)
-
-    if not math.isfinite(peso) or not math.isfinite(altura):
-        abort(400)
-
-    if peso <= 0 or altura <= 0:
-        abort(400)
-
-    if idade in ("", None):
-        idade = None
-    else:
-        try:
-            idade = int(idade)
-        except (ValueError, TypeError):
-            abort(400)
-
-        if idade <= 0:
-            abort(400)
-
-    if sexo in ("", None):
-        sexo = None
-    else:
-        sexo = sexo.strip().lower()
-
-        if sexo not in ("masculino", "feminino"):
-            abort(400)
-
-    periodicidades_permitidas = (
-        "diaria",
-        "semanal",
-        "quinzenal",
-        "mensal"
-    )
-
-    if periodicidade in ("", None):
-        periodicidade = None
-    else:
-        periodicidade = periodicidade.strip().lower()
-
-        if periodicidade not in periodicidades_permitidas:
-            abort(400)
-
-    observacoes = (observacoes or "").strip()
-
-    if len(observacoes) > 1000:
-        abort(400)
-
-    resultado = calcular_imc(peso, altura)
-
-    imc_calculado = resultado["imc"]
-    classificacao = resultado["classificacao"]
-
-    gordura = calcular_gordura_corporal(
-        imc_calculado,
-        idade,
-        sexo
-    )
-
-    percentual_gordura = None
-    classificacao_gordura = None
-
-    if gordura is not None:
-        percentual_gordura = gordura["percentual_gordura"]
-        classificacao_gordura = gordura["classificacao_gordura"]
-
-    recomendacao = obter_recomendacao(classificacao)
-
-    return render_template(
-        "imc.html",
-        peso=peso,
-        altura=altura,
-        idade=idade,
-        sexo=sexo,
-        imc=imc_calculado,
-        classificacao=classificacao,
-        peso_minimo=resultado["peso_minimo"],
-        peso_maximo=resultado["peso_maximo"],
-        peso_sobrepeso=resultado["peso_sobrepeso"],
-        peso_obesidade=resultado["peso_obesidade"],
-        posicao_barra=resultado["posicao_barra"],
-        percentual_gordura=percentual_gordura,
-        classificacao_gordura=classificacao_gordura,
-        recomendacao=recomendacao
-    )
-
-
-# ============================================================
-# ROTAS DA CALCULADORA
-# ============================================================
-
-@app.route("/imc/<peso>/<altura>")
-def imc(peso, altura):
-
-    return processar_calculo_imc(
-        peso=peso,
-        altura=altura,
-        idade=request.args.get("idade", type=int),
-        sexo=request.args.get("sexo"),
-        periodicidade=request.args.get("periodicidade"),
-        observacoes=request.args.get("observacoes", "")
-    )
-
-
-@app.route("/calcular-imc", methods=["POST"])
-def calcular_imc_formulario():
-
-    return processar_calculo_imc(
-        peso=request.form.get("peso"),
-        altura=request.form.get("altura"),
-        idade=request.form.get("idade", type=int),
-        sexo=request.form.get("sexo"),
-        periodicidade=request.form.get("periodicidade"),
-        observacoes=request.form.get("observacoes", "")
-    )
-
-
-@app.route("/imc-novo", methods=["GET", "POST"])
-def imc_novo():
-
-    dados = request.values
-
-    peso = dados.get("peso")
-    altura = dados.get("altura")
-
-    if not peso or not altura:
-        abort(400)
-
-    if request.method == "POST":
-
-        return processar_calculo_imc(
-            peso=peso,
-            altura=altura,
-            idade=dados.get("idade", type=int),
-            sexo=dados.get("sexo"),
-            periodicidade=dados.get("periodicidade"),
-            observacoes=dados.get("observacoes", "")
-        )
-
-    return redirect(
-        url_for(
-            "imc",
-            peso=peso,
-            altura=altura,
-            idade=dados.get("idade"),
-            sexo=dados.get("sexo"),
-            periodicidade=dados.get("periodicidade"),
-            observacoes=dados.get("observacoes", "")
-        )
-    )
 
 
 # ============================================================

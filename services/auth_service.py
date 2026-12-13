@@ -724,7 +724,7 @@ def editar_usuario(
         funcao is not None
         and str(usuario_id) == str(administrador_atual_id)
     ):
-        session["funcao"] = funcao
+        session["role"] = funcao
 
     return True
 
@@ -801,7 +801,7 @@ def alterar_funcao_usuario(usuario_id, nova_funcao, administrador_atual_id):
     resultado = alterar(transacao)
 
     if str(usuario_id) == str(administrador_atual_id):
-        session["funcao"] = nova_funcao
+        session["role"] = nova_funcao
 
     return resultado
 

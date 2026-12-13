@@ -1,15 +1,16 @@
-
 import os
 import math
 import uuid
 
 from flask import (
+    Blueprint,
     render_template,
     request,
     redirect,
     url_for,
     session,
-    flash
+    flash,
+    abort
 )
 
 from services.auth_service import (
@@ -40,14 +41,19 @@ from services.metas_service import (
 from utils.decorators import login_required
 
 
-def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
-                    salvar_foto_evolucao):
+def criar_blueprint_user(
+    FOTO_PADRAO,
+    salvar_foto_perfil,
+    salvar_foto_evolucao
+):
+
+    user_bp = Blueprint("user", __name__)
 
     # ========================================================
     # PERFIL DO USUARIO
     # ========================================================
 
-    @app.route("/profile")
+    @user_bp.route("/profile")
     @login_required
     def perfil():
 
@@ -70,7 +76,7 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
     # EDICAO DO PROPRIO PERFIL
     # ========================================================
 
-    @app.route("/editar-perfil", methods=["GET", "POST"])
+    @user_bp.route("/editar-perfil", methods=["GET", "POST"])
     @login_required
     def editar_perfil():
 
@@ -111,7 +117,7 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
 
                 flash("Perfil atualizado com sucesso!", "success")
 
-                return redirect(url_for("perfil"))
+                return redirect(url_for("user.perfil"))
 
             except ValueError as erro:
 
@@ -134,7 +140,7 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
     # EXCLUSAO DA PROPRIA CONTA
     # ========================================================
 
-    @app.route("/excluir-conta", methods=["POST"])
+    @user_bp.route("/excluir-conta", methods=["POST"])
     @login_required
     def excluir_propria_conta():
 
@@ -148,23 +154,23 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
 
                 flash("Sua conta foi desativada.", "success")
 
-                return redirect(url_for("inicio"))
+                return redirect(url_for("public.inicio"))
 
             flash("Nao foi possivel desativar sua conta.", "error")
 
-            return redirect(url_for("perfil"))
+            return redirect(url_for("user.perfil"))
 
         except ValueError as erro:
 
             flash(str(erro), "error")
 
-            return redirect(url_for("perfil"))
+            return redirect(url_for("user.perfil"))
 
     # ========================================================
     # DASHBOARD DO USUARIO
     # ========================================================
 
-    @app.route("/dashboard")
+    @user_bp.route("/dashboard")
     @login_required
     def dashboard():
 
@@ -225,7 +231,7 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
     # REGISTRO DE MEDIDAS
     # ========================================================
 
-    @app.route("/registrar-medida", methods=["POST"])
+    @user_bp.route("/registrar-medida", methods=["POST"])
     @login_required
     def registrar_medida_rota():
 
@@ -241,7 +247,9 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
 
         if not arquivo_foto or not arquivo_foto.filename:
             flash("Envie uma foto para registrar a medição.", "error")
-            return redirect(url_for("dashboard"))
+            return redirect(url_for("user.dashboard"))
+
+        caminho_foto = None
 
         try:
 
@@ -294,52 +302,63 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
             if not caminho_foto:
                 raise ValueError("Não foi possível salvar a foto.")
 
-            try:
-
-                registrar_medida(
-                    user_id=usuario_id,
-                    peso=peso,
-                    altura=altura,
-                    imc=imc_calculado,
-                    classificacao_imc=resultado["classificacao"],
-                    idade=idade,
-                    sexo=sexo,
-                    percentual_gordura=percentual_gordura,
-                    classificacao_gordura=classificacao_gordura,
-                    periodicidade=periodicidade,
-                    url_foto=caminho_foto,
-                    observacoes=observacoes,
-                    historico_id=historico_id
-                )
-
-            except Exception:
-
-                caminho_completo = os.path.join(
-                    os.path.dirname(os.path.abspath(__file__)),
-                    "..",
-                    caminho_foto
-                )
-
-                caminho_completo = os.path.abspath(caminho_completo)
-
-                if os.path.exists(caminho_completo):
-                    os.remove(caminho_completo)
-
-                raise
+            registrar_medida(
+                user_id=usuario_id,
+                peso=peso,
+                altura=altura,
+                imc=imc_calculado,
+                classificacao_imc=resultado["classificacao"],
+                idade=idade,
+                sexo=sexo,
+                percentual_gordura=percentual_gordura,
+                classificacao_gordura=classificacao_gordura,
+                periodicidade=periodicidade,
+                url_foto=caminho_foto,
+                observacoes=observacoes,
+                historico_id=historico_id
+            )
 
             flash("Medição registrada com sucesso!", "success")
 
         except ValueError as erro:
 
+            if caminho_foto:
+                caminho_completo = os.path.abspath(
+                    os.path.join(
+                        os.path.dirname(os.path.abspath(__file__)),
+                        "..",
+                        caminho_foto
+                    )
+                )
+
+                if os.path.exists(caminho_completo):
+                    os.remove(caminho_completo)
+
             flash(str(erro), "error")
 
-        return redirect(url_for("dashboard"))
+        except Exception:
+
+            if caminho_foto:
+                caminho_completo = os.path.abspath(
+                    os.path.join(
+                        os.path.dirname(os.path.abspath(__file__)),
+                        "..",
+                        caminho_foto
+                    )
+                )
+
+                if os.path.exists(caminho_completo):
+                    os.remove(caminho_completo)
+
+            raise
+
+        return redirect(url_for("user.dashboard"))
 
     # ========================================================
     # ROTAS DE METAS
     # ========================================================
 
-    @app.route("/metas/criar", methods=["POST"])
+    @user_bp.route("/metas/criar", methods=["POST"])
     @login_required
     def criar_meta_rota():
 
@@ -357,9 +376,9 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
         except ValueError as erro:
             flash(str(erro), "error")
 
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("user.dashboard"))
 
-    @app.route("/metas/<meta_id>/editar", methods=["POST"])
+    @user_bp.route("/metas/<meta_id>/editar", methods=["POST"])
     @login_required
     def editar_meta_rota(meta_id):
 
@@ -381,9 +400,9 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
         except ValueError as erro:
             flash(str(erro), "error")
 
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("user.dashboard"))
 
-    @app.route("/metas/<meta_id>/status", methods=["POST"])
+    @user_bp.route("/metas/<meta_id>/status", methods=["POST"])
     @login_required
     def alterar_status_meta_rota(meta_id):
 
@@ -401,9 +420,9 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
         else:
             flash("Meta não encontrada.", "error")
 
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("user.dashboard"))
 
-    @app.route("/metas/<meta_id>/excluir", methods=["POST"])
+    @user_bp.route("/metas/<meta_id>/excluir", methods=["POST"])
     @login_required
     def excluir_meta_rota(meta_id):
 
@@ -417,4 +436,6 @@ def registrar_rotas(app, FOTO_PADRAO, salvar_foto_perfil,
         else:
             flash("Meta não encontrada.", "error")
 
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("user.dashboard"))
+
+    return user_bp

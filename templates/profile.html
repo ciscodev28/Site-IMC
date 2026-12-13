@@ -95,7 +95,7 @@ Meu Perfil
 
         </div>
 
-        <a href="{{ url_for('editar_perfil') }}" class="btn-primary profile-button">
+        <a href="{{ url_for('user.editar_perfil') }}" class="btn-primary profile-button">
             Editar perfil
         </a>
 
@@ -116,7 +116,7 @@ Meu Perfil
             {% endfor %}
         </ul>
 
-        <a href="{{ url_for('dashboard') }}" class="btn-primary profile-button">
+        <a href="{{ url_for('user.dashboard') }}" class="btn-primary profile-button">
             Acessar meu acompanhamento
         </a>
 
@@ -183,7 +183,7 @@ Meu Perfil
 
         <p>Acesse o painel para gerenciar os usuários cadastrados.</p>
 
-        <a href="{{ url_for('painel_admin') }}" class="btn-primary profile-button">
+        <a href="{{ url_for('admin.painel_admin') }}" class="btn-primary profile-button">
             Acessar painel administrativo
         </a>
 
@@ -193,11 +193,11 @@ Meu Perfil
 
     <section class="profile-actions">
 
-        <a href="{{ url_for('logout') }}" class="btn-secondary">
+        <a href="{{ url_for('auth.logout') }}" class="btn-secondary">
             Sair da conta
         </a>
 
-        <form action="{{ url_for('excluir_propria_conta') }}" method="POST"
+        <form action="{{ url_for('user.excluir_propria_conta') }}" method="POST"
               onsubmit="return confirm('Deseja realmente desativar sua conta?')">
 
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

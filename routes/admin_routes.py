@@ -1,5 +1,6 @@
 
 from flask import (
+    Blueprint,
     render_template,
     request,
     redirect,
@@ -21,13 +22,15 @@ from services.auth_service import (
 from utils.decorators import admin_required
 
 
-def registrar_rotas(app, salvar_foto_perfil):
+def criar_blueprint_admin(salvar_foto_perfil):
+
+    admin_bp = Blueprint("admin", __name__)
 
     # ========================================================
     # PAINEL ADMINISTRATIVO
     # ========================================================
 
-    @app.route("/admin/painel")
+    @admin_bp.route("/admin/painel")
     @admin_required
     def painel_admin():
 
@@ -59,7 +62,7 @@ def registrar_rotas(app, salvar_foto_perfil):
     # CRIAR USUARIO
     # ========================================================
 
-    @app.route("/admin/criar-usuario", methods=["POST"])
+    @admin_bp.route("/admin/criar-usuario", methods=["POST"])
     @admin_required
     def rota_criar_usuario_admin():
 
@@ -69,22 +72,19 @@ def registrar_rotas(app, salvar_foto_perfil):
         funcao = request.form.get("funcao", "comum")
 
         try:
-
             criar_usuario(nome, email, senha, funcao=funcao)
-
             flash("Usuario criado com sucesso.", "success")
 
         except ValueError as erro:
-
             flash(str(erro), "error")
 
-        return redirect(url_for("painel_admin"))
+        return redirect(url_for("admin.painel_admin"))
 
     # ========================================================
     # EDITAR USUARIO
     # ========================================================
 
-    @app.route(
+    @admin_bp.route(
         "/admin/editar-usuario/<int:usuario_id>",
         methods=["GET", "POST"]
     )
@@ -109,7 +109,6 @@ def registrar_rotas(app, salvar_foto_perfil):
             arquivo_foto = request.files.get("foto_perfil")
 
             try:
-
                 foto = None
 
                 if arquivo_foto and arquivo_foto.filename:
@@ -130,7 +129,7 @@ def registrar_rotas(app, salvar_foto_perfil):
 
                 flash("Usuario atualizado com sucesso.", "success")
 
-                return redirect(url_for("painel_admin"))
+                return redirect(url_for("admin.painel_admin"))
 
             except ValueError as erro:
 
@@ -153,7 +152,7 @@ def registrar_rotas(app, salvar_foto_perfil):
     # DESATIVAR USUARIO
     # ========================================================
 
-    @app.route(
+    @admin_bp.route(
         "/admin/excluir-usuario/<int:usuario_id>",
         methods=["POST"]
     )
@@ -167,26 +166,24 @@ def registrar_rotas(app, salvar_foto_perfil):
                 "error"
             )
 
-            return redirect(url_for("painel_admin"))
+            return redirect(url_for("admin.painel_admin"))
 
         try:
-
             if excluir_usuario(usuario_id):
                 flash("Usuario desativado com sucesso.", "success")
             else:
                 flash("Usuario nao encontrado ou ja desativado.", "error")
 
         except ValueError as erro:
-
             flash(str(erro), "error")
 
-        return redirect(url_for("painel_admin"))
+        return redirect(url_for("admin.painel_admin"))
 
     # ========================================================
     # REATIVAR USUARIO
     # ========================================================
 
-    @app.route(
+    @admin_bp.route(
         "/admin/reativar-usuario/<int:usuario_id>",
         methods=["POST"]
     )
@@ -198,4 +195,6 @@ def registrar_rotas(app, salvar_foto_perfil):
         else:
             flash("Usuario nao encontrado ou ja esta ativo.", "error")
 
-        return redirect(url_for("painel_admin"))
+        return redirect(url_for("admin.painel_admin"))
+
+    return admin_bp

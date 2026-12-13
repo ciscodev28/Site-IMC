@@ -17,7 +17,7 @@ Painel Administrativo
             <p>Gerencie os usuários do Portal Saúde & Bem-Estar.</p>
         </div>
 
-        <a href="{{ url_for('logout') }}" class="btn-secondary">
+        <a href="{{ url_for('auth.logout') }}" class="btn-secondary">
             Sair do painel
         </a>
 
@@ -69,7 +69,7 @@ Painel Administrativo
         </div>
 
         <form
-            action="{{ url_for('rota_criar_usuario_admin') }}"
+            action="{{ url_for('admin.rota_criar_usuario_admin') }}"
             method="POST"
             class="admin-create-form"
         >

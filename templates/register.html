@@ -38,7 +38,7 @@ Cadastro
 
         <!-- Formulário de cadastro -->
         <form
-            action="{{ url_for('cadastro') }}"
+            action="{{ url_for('auth.cadastro') }}"
             method="POST"
             enctype="multipart/form-data"
         >
@@ -258,7 +258,7 @@ Cadastro
 
             Já possui uma conta?
 
-            <a href="{{ url_for('login') }}">
+            <a href="{{ url_for('auth.login') }}">
                 Entrar
             </a>
 
