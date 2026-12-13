@@ -24,7 +24,6 @@ Meu Perfil
 
     <section class="profile-card profile-main">
 
-    
         <div class="profile-avatar">
 
             <img
@@ -32,7 +31,6 @@ Meu Perfil
             >
 
         </div>
-
 
         <div class="profile-main-info">
 
@@ -54,22 +52,22 @@ Meu Perfil
 
         <div class="profile-data-grid">
 
-        <div>
-            <span>Idade</span>
-            <strong>{{ usuario.idade or "Não informada" }}</strong>
-        </div>
+            <div>
+                <span>Idade</span>
+                <strong>{{ usuario.idade or "Não informada" }}</strong>
+            </div>
 
-        <div>
-            <span>Sexo</span>
-            <strong>{{ usuario.sexo|capitalize if usuario.sexo else "Não informado" }}</strong>
-        </div>
+            <div>
+                <span>Sexo</span>
+                <strong>{{ usuario.sexo|capitalize if usuario.sexo else "Não informado" }}</strong>
+            </div>
 
-        <div>
-            <span>Altura</span>
-            <strong>
-                {{ usuario.altura ~ " m" if usuario.altura else "Não informada" }}
-            </strong>
-        </div>
+            <div>
+                <span>Altura</span>
+                <strong>
+                    {{ usuario.altura ~ " m" if usuario.altura else "Não informada" }}
+                </strong>
+            </div>
 
             <div>
                 <span>Nome completo</span>
@@ -117,12 +115,13 @@ Meu Perfil
                 <li>Você ainda não criou metas.</li>
             {% endfor %}
         </ul>
+
         <a href="{{ url_for('dashboard') }}" class="btn-primary profile-button">
-             
             Acessar meu acompanhamento
         </a>
 
     </section>
+
     <section class="profile-card">
 
         <h2>Meu IMC</h2>
@@ -200,6 +199,8 @@ Meu Perfil
 
         <form action="{{ url_for('excluir_propria_conta') }}" method="POST"
               onsubmit="return confirm('Deseja realmente desativar sua conta?')">
+
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
             <button type="submit" class="btn-danger">
                 Desativar minha conta

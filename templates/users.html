@@ -75,6 +75,8 @@
                                     onsubmit="return confirm('Deseja desativar este usuário?')"
                                 >
 
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
                                     <button type="submit" class="action-delete">
                                         Excluir
                                     </button>
@@ -89,6 +91,8 @@
                                 action="{{ url_for('rota_reativar_usuario', usuario_id=usuario.id) }}"
                                 method="POST"
                             >
+
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                                 <button type="submit" class="action-reactivate">
                                     Reativar

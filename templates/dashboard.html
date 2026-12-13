@@ -58,6 +58,8 @@ Meu Dashboard
             enctype="multipart/form-data"
         >
 
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
             <div class="form-group">
 
                 <label for="peso">Peso (kg)</label>
@@ -184,6 +186,8 @@ Meu Dashboard
             method="POST"
         >
 
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
             <div class="form-group">
 
                 <label for="titulo_meta">Descrição da meta</label>
@@ -294,6 +298,8 @@ Meu Dashboard
                         method="POST"
                     >
 
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
                         <input
                             type="hidden"
                             name="concluida"
@@ -315,6 +321,8 @@ Meu Dashboard
                         action="{{ url_for('editar_meta_rota', meta_id=meta.meta_id) }}"
                         method="POST"
                     >
+
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                         <div class="form-group">
 
@@ -400,6 +408,8 @@ Meu Dashboard
                         action="{{ url_for('excluir_meta_rota', meta_id=meta.meta_id) }}"
                         method="POST"
                     >
+
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                         <button type="submit" class="btn-danger">
                             Excluir meta

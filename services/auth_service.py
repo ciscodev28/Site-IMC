@@ -185,7 +185,16 @@ def _proximo_id_usuario(db):
     return incrementar(transacao)
 
 
-def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
+def criar_usuario(
+    nome,
+    email,
+    senha,
+    funcao="comum",
+    foto_perfil=None,
+    idade=None,
+    sexo=None,
+    altura=None
+):
     """Cria um usuário diretamente no Firestore."""
 
     nome = (nome or "").strip()
@@ -207,6 +216,33 @@ def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
     if buscar_usuario_por_email(email) is not None:
         raise ValueError("Este e-mail já está cadastrado.")
 
+    if idade not in (None, ""):
+        try:
+            idade = int(idade)
+        except (ValueError, TypeError):
+            raise ValueError("Informe uma idade válida.")
+
+        if idade <= 0:
+            raise ValueError("A idade deve ser positiva.")
+    else:
+        idade = None
+
+    if altura not in (None, ""):
+        try:
+            altura = float(altura)
+        except (ValueError, TypeError):
+            raise ValueError("Informe uma altura válida.")
+
+        if altura <= 0:
+            raise ValueError("A altura deve ser positiva.")
+    else:
+        altura = None
+
+    sexo = (sexo or "").strip().lower() or None
+
+    if sexo not in (None, "masculino", "feminino"):
+        raise ValueError("Informe um sexo válido.")
+
     db = obter_db()
     novo_id = _proximo_id_usuario(db)
 
@@ -222,6 +258,9 @@ def criar_usuario(nome, email, senha, funcao="comum", foto_perfil=None):
         "data_cadastro": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "role": funcao,
         "ativo": True,
+        "idade": idade,
+        "sexo": sexo,
+        "altura": altura,
     }
 
     db.collection("usuarios").document(str(novo_id)).set(novo_usuario)
@@ -245,6 +284,7 @@ def verificar_senha(usuario, senha):
     return check_password_hash(senha_hash, senha or "")
 
 
+
 def editar_usuario(
     usuario_id,
     nome,
@@ -253,17 +293,15 @@ def editar_usuario(
     foto_perfil=None,
     idade=None,
     sexo=None,
-    altura=None):
+    altura=None,
+    funcao=None,
+    administrador_atual_id=None
+):
+    """Atualiza os dados do usuário no Firestore."""
 
-    """Atualiza os dados de um usuário no Firestore."""
-
-    nome = request.form.get("nome", "").strip()
-    email = request.form.get("email", "").strip().lower()
-    senha = request.form.get("senha", "")
-
-    idade = request.form.get("idade", "")
-    sexo = request.form.get("sexo", "").strip().lower()
-    altura = request.form.get("altura", "")
+    nome = (nome or "").strip()
+    email = (email or "").strip().lower()
+    senha = senha or ""
 
     if not nome or not email:
         raise ValueError("Nome e e-mail são obrigatórios.")
@@ -303,11 +341,75 @@ def editar_usuario(
     if foto_perfil:
         atualizacoes["foto_perfil"] = foto_perfil
 
+    if idade is not None:
+        if idade == "":
+            atualizacoes["idade"] = None
+        else:
+            try:
+                idade = int(idade)
+            except (ValueError, TypeError):
+                raise ValueError("Informe uma idade válida.")
+
+            if idade <= 0:
+                raise ValueError("A idade deve ser positiva.")
+
+            atualizacoes["idade"] = idade
+
+    if sexo is not None:
+        sexo = sexo.strip().lower() or None
+
+        if sexo not in (None, "masculino", "feminino"):
+            raise ValueError("Informe um sexo válido.")
+
+        atualizacoes["sexo"] = sexo
+
+    if altura is not None:
+        if altura == "":
+            atualizacoes["altura"] = None
+        else:
+            try:
+                altura = float(altura)
+            except (ValueError, TypeError):
+                raise ValueError("Informe uma altura válida.")
+
+            if altura <= 0:
+                raise ValueError("A altura deve ser positiva.")
+
+            atualizacoes["altura"] = altura
+
+    # Validação da função administrativa.
+    if funcao is not None:
+
+        if funcao not in ("comum", "admin"):
+            raise ValueError("Função inválida.")
+
+        if (
+            usuario_alvo.get("funcao") == "admin"
+            and funcao != "admin"
+        ):
+            usuarios = carregar_usuarios()
+
+            if contar_administradores_ativos(usuarios) <= 1:
+                raise ValueError(
+                    "Não é possível remover o último administrador."
+                )
+
+        atualizacoes["role"] = funcao
+
+    # Uma única atualização do documento no Firestore.
     db = obter_db()
-    db.collection("usuarios").document(str(usuario_id)).update(atualizacoes)
+
+    db.collection("usuarios").document(str(usuario_id)).update(
+        atualizacoes
+    )
+
+    if (
+        funcao is not None
+        and usuario_id == administrador_atual_id
+    ):
+        session["funcao"] = funcao
 
     return True
-
 
 def alterar_funcao_usuario(usuario_id, nova_funcao, administrador_atual_id):
     """Altera a função sem remover o último administrador."""

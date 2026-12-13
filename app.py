@@ -5,12 +5,14 @@ import tempfile
 import uuid
 import math
 
-from werkzeug.utils import secure_filename
-
 from flask import (
     Flask, render_template, request, redirect,
     url_for, session, flash, abort, jsonify
 )
+
+from flask_wtf.csrf import CSRFProtect
+
+from werkzeug.utils import secure_filename
 
 from dotenv import load_dotenv
 
@@ -28,7 +30,6 @@ from services.auth_service import (
     criar_usuario,
     verificar_senha,
     editar_usuario,
-    alterar_funcao_usuario,
     excluir_usuario,
     reativar_usuario
 )
@@ -67,6 +68,10 @@ if not app.secret_key:
     raise RuntimeError(
         "Configure uma SECRET_KEY forte no arquivo .env"
     )
+
+csrf = CSRFProtect(app)
+
+
 
 from config.settings import (
     ARQUIVO_BANCO,
@@ -148,7 +153,6 @@ def salvar_foto_perfil(arquivo):
 # FUNCAO PARA SALVAR FOTO DE EVOLUCAO
 # ============================================================
 
-
 def salvar_foto_evolucao(arquivo, user_id, historico_id):
 
     if not arquivo or not arquivo.filename:
@@ -191,7 +195,6 @@ def salvar_foto_evolucao(arquivo, user_id, historico_id):
     ).replace("\\", "/")
 
 
-
 # ============================================================
 # PAGINAS PUBLICAS
 # ============================================================
@@ -207,7 +210,7 @@ def sobre():
 
     return render_template("sobre.html")
 
-    
+
 # ============================================================
 # CALCULADORA PUBLICA DE SAUDE
 # ============================================================
@@ -231,13 +234,11 @@ def calcular_publico():
         flash("Preencha todos os campos corretamente.", "error")
         return redirect(url_for("inicio"))
 
-    # Calcula o IMC
     resultado = calcular_imc(peso, altura)
 
     imc_calculado = resultado["imc"]
     classificacao = resultado["classificacao"]
 
-    # Calcula o percentual de gordura
     gordura = calcular_gordura_corporal(
         imc_calculado,
         idade,
@@ -253,7 +254,6 @@ def calcular_publico():
 
     recomendacao = obter_recomendacao(classificacao)
 
-    # Exibe o resultado sem salvar no banco
     return render_template(
         "imc.html",
         peso=peso,
@@ -273,6 +273,9 @@ def calcular_publico():
     )
 
 
+# ============================================================
+# CADASTRO
+# ============================================================
 
 @app.route("/cadastro", methods=["GET", "POST"])
 def cadastro():
@@ -297,13 +300,12 @@ def cadastro():
                 email=email
             )
 
-        # Cadastro publico nunca permite escolher funcao admin.
-        try:
+        arquivo_foto = request.files.get("foto_perfil")
 
+        try:
             foto = salvar_foto_perfil(arquivo_foto)
 
             criar_usuario(
-                criar_usuario(
                 nome,
                 email,
                 senha,
@@ -313,17 +315,15 @@ def cadastro():
                 sexo=sexo,
                 altura=altura
             )
-            )
 
             flash(
-                "Cadastro realizado com sucesso! Faca seu login.",
+                "Cadastro realizado com sucesso! Faça seu login.",
                 "success"
             )
 
             return redirect(url_for("login"))
 
         except ValueError as erro:
-
             return render_template(
                 "register.html",
                 mensagem_erro=str(erro),
@@ -333,6 +333,10 @@ def cadastro():
 
     return render_template("register.html")
 
+
+# ============================================================
+# LOGIN E LOGOUT
+# ============================================================
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -357,8 +361,6 @@ def login():
         session["nome"] = usuario["nome"]
         session["email"] = usuario["email"]
         session["role"] = usuario["funcao"]
-
-        # Compatibilidade com o header.html existente.
         session["funcao"] = usuario["funcao"]
 
         flash("Login realizado com sucesso!", "success")
@@ -392,7 +394,6 @@ def dashboard():
     historico = listar_historico(usuario_id)
     metas = listar_metas(usuario_id)
 
-    # Preparar as datas para exibição no HTML.
     for item in historico:
 
         data = item.get("data_registro")
@@ -402,11 +403,8 @@ def dashboard():
         else:
             item["data_formatada"] = "Data não disponível"
 
-    # O histórico é recebido do mais recente para o mais antigo.
-    # Para o gráfico, vamos apresentar do mais antigo para o mais recente.
     historico_grafico = list(reversed(historico))
 
-    
     dados_grafico = {
         "labels": [
             item.get("data_formatada", "")
@@ -438,8 +436,6 @@ def dashboard():
         metas=metas,
         dados_grafico=dados_grafico
     )
-
-
 @app.route("/registrar-medida", methods=["POST"])
 @login_required
 def registrar_medida_rota():
@@ -699,6 +695,7 @@ def editar_perfil():
 
             usuario_atualizado = buscar_usuario_por_id(usuario_id)
             session["email"] = usuario_atualizado["email"]
+            session["nome"] = usuario_atualizado["nome"]
 
             flash("Perfil atualizado com sucesso!", "success")
 
@@ -818,6 +815,9 @@ def rota_editar_usuario_admin(usuario_id):
 
     if request.method == "POST":
 
+        nome = request.form.get("nome", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        senha = request.form.get("senha", "")
         idade = request.form.get("idade", "")
         sexo = request.form.get("sexo", "").strip().lower()
         altura = request.form.get("altura", "")
@@ -832,21 +832,17 @@ def rota_editar_usuario_admin(usuario_id):
             if arquivo_foto and arquivo_foto.filename:
                 foto = salvar_foto_perfil(arquivo_foto)
 
-            editar_usuario(
-                    usuario_id,
-                    nome,
-                    email,
-                    senha,
-                    foto_perfil=foto,
-                    idade=idade,
-                    sexo=sexo,
-                    altura=altura
-            )
-
-            alterar_funcao_usuario(
+                editar_usuario(
                 usuario_id,
-                nova_funcao,
-                session["user_id"]
+                nome,
+                email,
+                senha,
+                foto_perfil=foto,
+                idade=idade,
+                sexo=sexo,
+                altura=altura,
+                funcao=nova_funcao,
+                administrador_atual_id=session["user_id"]
             )
 
             flash("Usuario atualizado com sucesso.", "success")
@@ -869,8 +865,6 @@ def rota_editar_usuario_admin(usuario_id):
         usuario=usuario,
         admin_editando=True
     )
-
-
 @app.route(
     "/admin/excluir-usuario/<int:usuario_id>",
     methods=["POST"]
@@ -1018,7 +1012,6 @@ def processar_calculo_imc(
             session.clear()
             usuario_id = None
 
-    
     # Registrar medida somente para usuario ativo.
     if usuario_id is not None:
 
@@ -1071,7 +1064,6 @@ def processar_calculo_imc(
                 return redirect(url_for("inicio"))
 
             raise
-
 
     return render_template(
         "imc.html",
