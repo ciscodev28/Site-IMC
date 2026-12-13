@@ -1,3 +1,4 @@
+
 from datetime import datetime
 
 from flask import session
@@ -9,9 +10,164 @@ from config.firebase_config import obter_db
 from config.settings import FOTO_PADRAO
 
 
+COLECAO_USUARIOS = "usuarios"
+COLECAO_EMAILS = "_emails"
+COLECAO_CONTROLES = "_controles"
+
+
+def _normalizar_email(email):
+    return (email or "").strip().lower()
+
+
+def _referencia_controle_admins(db):
+    return (
+        db.collection(COLECAO_CONTROLES)
+        .document("admins_ativos")
+    )
+
+
+def _obter_total_admins_transacao(transaction, referencia):
+    documento = referencia.get(transaction=transaction)
+
+    if not documento.exists:
+        raise RuntimeError(
+            "O contador de administradores ainda não foi inicializado. "
+            "Execute inicializar_contador_administradores() primeiro."
+        )
+
+    dados = documento.to_dict() or {}
+
+    if dados.get("pronto") is not True:
+        raise RuntimeError(
+            "O contador de administradores não está pronto."
+        )
+
+    return documento, int(dados.get("total", 0))
+
+
+def _indice_emails_inicializado(db):
+    documento = (
+        db.collection(COLECAO_CONTROLES)
+        .document("indice_emails")
+        .get()
+    )
+
+    return (
+        documento.exists
+        and documento.to_dict().get("pronto") is True
+    )
+
+
 def inicializar_banco():
     """Verifica a conexão com o Firestore."""
     obter_db()
+
+
+def inicializar_indice_emails():
+    """
+    Cria o índice de e-mails dos usuários existentes.
+    """
+    db = obter_db()
+
+    usuarios = db.collection(COLECAO_USUARIOS).stream()
+
+    emails_encontrados = {}
+    reservas = []
+
+    for documento in usuarios:
+        dados = documento.to_dict() or {}
+        email = _normalizar_email(dados.get("email"))
+
+        if not email:
+            raise ValueError(
+                f"O usuário do documento {documento.id} não possui e-mail."
+            )
+
+        user_id = dados.get("user_id")
+
+        if user_id is None:
+            user_id = int(documento.id)
+
+        if email in emails_encontrados:
+            outro_id = emails_encontrados[email]
+
+            raise ValueError(
+                f"E-mail duplicado encontrado entre os usuários "
+                f"{outro_id} e {user_id}: {email}"
+            )
+
+        emails_encontrados[email] = user_id
+        reservas.append((email, user_id))
+
+    lote = db.batch()
+
+    for email, user_id in reservas:
+        referencia = (
+            db.collection(COLECAO_EMAILS)
+            .document(email)
+        )
+
+        lote.set(
+            referencia,
+            {"user_id": user_id}
+        )
+
+    referencia_controle = (
+        db.collection(COLECAO_CONTROLES)
+        .document("indice_emails")
+    )
+
+    lote.set(
+        referencia_controle,
+        {
+            "pronto": True,
+            "total_usuarios": len(reservas),
+            "atualizado_em": firestore.SERVER_TIMESTAMP,
+        }
+    )
+
+    lote.commit()
+
+    return len(reservas)
+
+
+def inicializar_contador_administradores():
+    """
+    Inicializa uma única vez o contador de administradores ativos.
+
+    Execute esta função antes de liberar as operações administrativas
+    que alteram função ou status de usuários.
+    """
+    db = obter_db()
+
+    usuarios = carregar_usuarios()
+    total = contar_administradores_ativos(usuarios)
+
+    referencia = _referencia_controle_admins(db)
+    transacao = db.transaction()
+
+    @firestore.transactional
+    def inicializar(transaction):
+        documento = referencia.get(transaction=transaction)
+
+        if documento.exists:
+            dados = documento.to_dict() or {}
+
+            if dados.get("pronto") is True:
+                return int(dados.get("total", 0))
+
+        transaction.set(
+            referencia,
+            {
+                "pronto": True,
+                "total": total,
+                "atualizado_em": firestore.SERVER_TIMESTAMP,
+            }
+        )
+
+        return total
+
+    return inicializar(transacao)
 
 
 def _converter_usuario(documento):
@@ -23,7 +179,11 @@ def _converter_usuario(documento):
 
     return {
         **dados,
-        "id": dados.get("user_id") if dados.get("user_id") is not None else int(documento.id),
+        "id": (
+            dados.get("user_id")
+            if dados.get("user_id") is not None
+            else int(documento.id)
+        ),
         "funcao": dados.get("role", "comum"),
         "excluido": not dados.get("ativo", True),
         "foto_perfil": dados.get("foto_perfil") or FOTO_PADRAO,
@@ -33,7 +193,7 @@ def _converter_usuario(documento):
 def carregar_usuarios():
     """Carrega os usuários do Firestore no formato compatível com o app."""
     db = obter_db()
-    documentos = db.collection("usuarios").stream()
+    documentos = db.collection(COLECAO_USUARIOS).stream()
 
     usuarios = [
         usuario
@@ -46,11 +206,14 @@ def carregar_usuarios():
 
 def salvar_usuarios(usuarios):
     """
-    Compatibilidade temporária com as rotas antigas.
-    Atualiza os documentos no Firestore, sem gravar no JSON.
+    Compatibilidade temporária com rotas antigas.
+
+    Não altera e-mails, funções ou status das contas.
+    Alterações de e-mail devem passar por editar_usuario().
+    Alterações administrativas devem passar pelas funções específicas.
     """
     db = obter_db()
-    colecao = db.collection("usuarios")
+    colecao = db.collection(COLECAO_USUARIOS)
     lote = db.batch()
 
     for usuario in usuarios:
@@ -62,9 +225,6 @@ def salvar_usuarios(usuarios):
         dados = {
             "user_id": usuario_id,
             "nome": usuario.get("nome"),
-            "email": usuario.get("email"),
-            "role": usuario.get("funcao", "comum"),
-            "ativo": not usuario.get("excluido", False),
             "foto_perfil": usuario.get("foto_perfil") or FOTO_PADRAO,
             "data_cadastro": usuario.get("data_cadastro"),
         }
@@ -90,19 +250,40 @@ def salvar_usuarios(usuarios):
 
 def buscar_usuario_por_id(usuario_id):
     db = obter_db()
-    documento = db.collection("usuarios").document(str(usuario_id)).get()
+
+    documento = (
+        db.collection(COLECAO_USUARIOS)
+        .document(str(usuario_id))
+        .get()
+    )
+
     return _converter_usuario(documento)
 
 
 def buscar_usuario_por_email(email):
-    email = (email or "").strip().lower()
+    email = _normalizar_email(email)
 
     if not email:
         return None
 
     db = obter_db()
+
+    if _indice_emails_inicializado(db):
+        reserva = (
+            db.collection(COLECAO_EMAILS)
+            .document(email)
+            .get()
+        )
+
+        if reserva.exists:
+            user_id = reserva.to_dict().get("user_id")
+
+            return buscar_usuario_por_id(user_id)
+
+        return None
+
     resultados = (
-        db.collection("usuarios")
+        db.collection(COLECAO_USUARIOS)
         .where("email", "==", email)
         .limit(1)
         .stream()
@@ -151,7 +332,7 @@ def contar_administradores_ativos(usuarios=None):
 
 def _proximo_id_usuario(db):
     """Gera IDs numéricos usando um contador transacional do Firestore."""
-    documentos = db.collection("usuarios").stream()
+    documentos = db.collection(COLECAO_USUARIOS).stream()
 
     ids_existentes = [
         dados.get("user_id", 0)
@@ -185,6 +366,7 @@ def _proximo_id_usuario(db):
     return incrementar(transacao)
 
 
+
 def criar_usuario(
     nome,
     email,
@@ -195,10 +377,10 @@ def criar_usuario(
     sexo=None,
     altura=None
 ):
-    """Cria um usuário diretamente no Firestore."""
+    """Cria um usuário e reserva seu e-mail atomicamente."""
 
     nome = (nome or "").strip()
-    email = (email or "").strip().lower()
+    email = _normalizar_email(email)
     senha = senha or ""
 
     if not nome or not email or not senha:
@@ -212,9 +394,6 @@ def criar_usuario(
 
     if funcao not in ("comum", "admin"):
         raise ValueError("Função de usuário inválida.")
-
-    if buscar_usuario_por_email(email) is not None:
-        raise ValueError("Este e-mail já está cadastrado.")
 
     if idade not in (None, ""):
         try:
@@ -244,6 +423,13 @@ def criar_usuario(
         raise ValueError("Informe um sexo válido.")
 
     db = obter_db()
+
+    if not _indice_emails_inicializado(db):
+        raise RuntimeError(
+            "O índice de e-mails ainda não foi inicializado. "
+            "Execute inicializar_indice_emails() antes de cadastrar usuários."
+        )
+
     novo_id = _proximo_id_usuario(db)
 
     novo_usuario = {
@@ -263,11 +449,51 @@ def criar_usuario(
         "altura": altura,
     }
 
-    db.collection("usuarios").document(str(novo_id)).set(novo_usuario)
-
-    return _converter_usuario(
-        db.collection("usuarios").document(str(novo_id)).get()
+    referencia_email = (
+        db.collection(COLECAO_EMAILS)
+        .document(email)
     )
+
+    referencia_usuario = (
+        db.collection(COLECAO_USUARIOS)
+        .document(str(novo_id))
+    )
+
+    referencia_admins = _referencia_controle_admins(db)
+
+    transacao = db.transaction()
+
+    @firestore.transactional
+    def cadastrar(transaction):
+        reserva = referencia_email.get(transaction=transaction)
+
+        if reserva.exists:
+            raise ValueError("Este e-mail já está cadastrado.")
+
+        total_admins = None
+
+        if funcao == "admin":
+            _, total_admins = _obter_total_admins_transacao(
+                transaction,
+                referencia_admins
+            )
+
+        transaction.set(referencia_email, {"user_id": novo_id})
+        transaction.set(referencia_usuario, novo_usuario)
+
+        if funcao == "admin":
+            transaction.update(
+                referencia_admins,
+                {
+                    "total": total_admins + 1,
+                    "atualizado_em": firestore.SERVER_TIMESTAMP
+                }
+            )
+
+    cadastrar(transacao)
+
+    return _converter_usuario(referencia_usuario.get())
+
 
 
 def verificar_senha(usuario, senha):
@@ -284,7 +510,6 @@ def verificar_senha(usuario, senha):
     return check_password_hash(senha_hash, senha or "")
 
 
-
 def editar_usuario(
     usuario_id,
     nome,
@@ -297,10 +522,10 @@ def editar_usuario(
     funcao=None,
     administrador_atual_id=None
 ):
-    """Atualiza os dados do usuário no Firestore."""
+    """Atualiza os dados do usuário e seu e-mail atomicamente."""
 
     nome = (nome or "").strip()
-    email = (email or "").strip().lower()
+    email = _normalizar_email(email)
     senha = senha or ""
 
     if not nome or not email:
@@ -309,18 +534,13 @@ def editar_usuario(
     if "@" not in email or "." not in email.split("@")[-1]:
         raise ValueError("Informe um e-mail válido.")
 
-    usuario_alvo = buscar_usuario_por_id(usuario_id)
+    db = obter_db()
 
-    if usuario_alvo is None or usuario_alvo.get("excluido", False):
-        raise ValueError("Usuário não encontrado ou desativado.")
-
-    usuario_com_email = buscar_usuario_por_email(email)
-
-    if (
-        usuario_com_email is not None
-        and usuario_com_email.get("id") != usuario_id
-    ):
-        raise ValueError("Este e-mail já está sendo utilizado.")
+    if not _indice_emails_inicializado(db):
+        raise RuntimeError(
+            "O índice de e-mails ainda não foi inicializado. "
+            "Execute inicializar_indice_emails() antes de editar usuários."
+        )
 
     atualizacoes = {
         "nome": nome,
@@ -377,116 +597,339 @@ def editar_usuario(
 
             atualizacoes["altura"] = altura
 
-    # Validação da função administrativa.
     if funcao is not None:
-
         if funcao not in ("comum", "admin"):
             raise ValueError("Função inválida.")
 
-        if (
-            usuario_alvo.get("funcao") == "admin"
-            and funcao != "admin"
-        ):
-            usuarios = carregar_usuarios()
-
-            if contar_administradores_ativos(usuarios) <= 1:
-                raise ValueError(
-                    "Não é possível remover o último administrador."
-                )
-
         atualizacoes["role"] = funcao
 
-    # Uma única atualização do documento no Firestore.
-    db = obter_db()
-
-    db.collection("usuarios").document(str(usuario_id)).update(
-        atualizacoes
+    referencia_usuario = (
+        db.collection(COLECAO_USUARIOS)
+        .document(str(usuario_id))
     )
+
+    referencia_email_novo = (
+        db.collection(COLECAO_EMAILS)
+        .document(email)
+    )
+
+    transacao = db.transaction()
+
+    @firestore.transactional
+    def atualizar(transaction):
+        documento_usuario = referencia_usuario.get(
+            transaction=transaction
+        )
+
+        if not documento_usuario.exists:
+            raise ValueError("Usuário não encontrado.")
+
+        dados_atuais = documento_usuario.to_dict() or {}
+
+        if not dados_atuais.get("ativo", True):
+            raise ValueError("Usuário não encontrado ou desativado.")
+
+        email_antigo = _normalizar_email(dados_atuais.get("email"))
+
+        reserva_nova = referencia_email_novo.get(
+            transaction=transaction
+        )
+
+        referencia_email_antigo = (
+            db.collection(COLECAO_EMAILS)
+            .document(email_antigo)
+        )
+
+        reserva_antiga = None
+
+        if email != email_antigo:
+            reserva_antiga = referencia_email_antigo.get(
+                transaction=transaction
+            )
+
+        total_admins = None
+        documento_controle = None
+        referencia_controle = None
+
+        funcao_atual = dados_atuais.get("role", "comum")
+        funcao_nova = funcao if funcao is not None else funcao_atual
+
+        if funcao is not None and funcao_nova != funcao_atual:
+            referencia_controle = _referencia_controle_admins(db)
+
+            documento_controle, total_admins = (
+                _obter_total_admins_transacao(
+                    transaction,
+                    referencia_controle
+                )
+            )
+
+            if funcao_atual == "admin" and funcao_nova != "admin":
+                if total_admins <= 1:
+                    raise ValueError(
+                        "Não é possível remover o último administrador."
+                    )
+
+                total_admins -= 1
+
+            elif funcao_atual != "admin" and funcao_nova == "admin":
+                total_admins += 1
+
+        if reserva_nova.exists:
+            dono_email = reserva_nova.to_dict().get("user_id")
+
+            if str(dono_email) != str(usuario_id):
+                raise ValueError(
+                    "Este e-mail já está sendo utilizado."
+                )
+
+        if email != email_antigo:
+            transaction.set(
+                referencia_email_novo,
+                {"user_id": usuario_id}
+            )
+
+            if (
+                reserva_antiga is not None
+                and reserva_antiga.exists
+                and str(
+                    reserva_antiga.to_dict().get("user_id")
+                ) == str(usuario_id)
+            ):
+                transaction.delete(referencia_email_antigo)
+
+        elif not reserva_nova.exists:
+            transaction.set(
+                referencia_email_novo,
+                {"user_id": usuario_id}
+            )
+
+        transaction.update(
+            referencia_usuario,
+            atualizacoes
+        )
+
+        if documento_controle is not None:
+            transaction.update(
+                referencia_controle,
+                {
+                    "total": total_admins,
+                    "atualizado_em": firestore.SERVER_TIMESTAMP,
+                }
+            )
+
+    atualizar(transacao)
 
     if (
         funcao is not None
-        and usuario_id == administrador_atual_id
+        and str(usuario_id) == str(administrador_atual_id)
     ):
         session["funcao"] = funcao
 
     return True
 
+
 def alterar_funcao_usuario(usuario_id, nova_funcao, administrador_atual_id):
-    """Altera a função sem remover o último administrador."""
+    """Altera a função com proteção transacional do último administrador."""
 
     if nova_funcao not in ("comum", "admin"):
         raise ValueError("Função inválida.")
 
-    usuarios = carregar_usuarios()
+    db = obter_db()
 
-    alvo = next(
-        (usuario for usuario in usuarios if usuario.get("id") == usuario_id),
-        None
+    referencia_usuario = (
+        db.collection(COLECAO_USUARIOS)
+        .document(str(usuario_id))
     )
 
-    if alvo is None or alvo.get("excluido", False):
-        raise ValueError("Usuário não encontrado ou desativado.")
+    referencia_controle = _referencia_controle_admins(db)
 
-    if (
-        alvo.get("funcao") == "admin"
-        and nova_funcao != "admin"
-        and contar_administradores_ativos(usuarios) <= 1
-    ):
-        raise ValueError(
-            "Não é possível remover o último administrador."
+    transacao = db.transaction()
+
+    @firestore.transactional
+    def alterar(transaction):
+        documento_usuario = referencia_usuario.get(
+            transaction=transaction
         )
 
-    db = obter_db()
-    db.collection("usuarios").document(str(usuario_id)).update(
-        {"role": nova_funcao}
-    )
+        if not documento_usuario.exists:
+            raise ValueError("Usuário não encontrado ou desativado.")
 
-    if usuario_id == administrador_atual_id:
+        dados = documento_usuario.to_dict() or {}
+
+        if not dados.get("ativo", True):
+            raise ValueError("Usuário não encontrado ou desativado.")
+
+        funcao_atual = dados.get("role", "comum")
+
+        if funcao_atual == nova_funcao:
+            return True
+
+        documento_controle, total_admins = (
+            _obter_total_admins_transacao(
+                transaction,
+                referencia_controle
+            )
+        )
+
+        if funcao_atual == "admin" and nova_funcao != "admin":
+            if total_admins <= 1:
+                raise ValueError(
+                    "Não é possível remover o último administrador."
+                )
+
+            total_admins -= 1
+
+        elif funcao_atual != "admin" and nova_funcao == "admin":
+            total_admins += 1
+
+        transaction.update(
+            referencia_usuario,
+            {"role": nova_funcao}
+        )
+
+        transaction.update(
+            referencia_controle,
+            {
+                "total": total_admins,
+                "atualizado_em": firestore.SERVER_TIMESTAMP,
+            }
+        )
+
+        return True
+
+    resultado = alterar(transacao)
+
+    if str(usuario_id) == str(administrador_atual_id):
         session["funcao"] = nova_funcao
 
-    return True
+    return resultado
 
 
 def excluir_usuario(usuario_id):
-    """Desativa a conta sem apagar o documento do Firestore."""
-
-    usuarios = carregar_usuarios()
-
-    alvo = next(
-        (usuario for usuario in usuarios if usuario.get("id") == usuario_id),
-        None
-    )
-
-    if alvo is None or alvo.get("excluido", False):
-        return False
-
-    if (
-        alvo.get("funcao") == "admin"
-        and contar_administradores_ativos(usuarios) <= 1
-    ):
-        raise ValueError(
-            "Não é possível excluir o último administrador."
-        )
+    """Desativa a conta com proteção transacional do último administrador."""
 
     db = obter_db()
-    db.collection("usuarios").document(str(usuario_id)).update(
-        {"ativo": False}
+
+    referencia_usuario = (
+        db.collection(COLECAO_USUARIOS)
+        .document(str(usuario_id))
     )
 
-    return True
+    referencia_controle = _referencia_controle_admins(db)
+
+    transacao = db.transaction()
+
+    @firestore.transactional
+    def desativar(transaction):
+        documento_usuario = referencia_usuario.get(
+            transaction=transaction
+        )
+
+        if not documento_usuario.exists:
+            return False
+
+        dados = documento_usuario.to_dict() or {}
+
+        if not dados.get("ativo", True):
+            return False
+
+        funcao = dados.get("role", "comum")
+
+        documento_controle = None
+        total_admins = None
+
+        if funcao == "admin":
+            documento_controle, total_admins = (
+                _obter_total_admins_transacao(
+                    transaction,
+                    referencia_controle
+                )
+            )
+
+            if total_admins <= 1:
+                raise ValueError(
+                    "Não é possível excluir o último administrador."
+                )
+
+            total_admins -= 1
+
+        transaction.update(
+            referencia_usuario,
+            {"ativo": False}
+        )
+
+        if documento_controle is not None:
+            transaction.update(
+                referencia_controle,
+                {
+                    "total": total_admins,
+                    "atualizado_em": firestore.SERVER_TIMESTAMP,
+                }
+            )
+
+        return True
+
+    return desativar(transacao)
 
 
 def reativar_usuario(usuario_id):
-    """Reativa uma conta desativada."""
-
-    usuario = buscar_usuario_por_id(usuario_id)
-
-    if usuario is None or not usuario.get("excluido", False):
-        return False
+    """Reativa uma conta e atualiza o contador se for administrador."""
 
     db = obter_db()
-    db.collection("usuarios").document(str(usuario_id)).update(
-        {"ativo": True}
+
+    referencia_usuario = (
+        db.collection(COLECAO_USUARIOS)
+        .document(str(usuario_id))
     )
 
-    return True
+    referencia_controle = _referencia_controle_admins(db)
+
+    transacao = db.transaction()
+
+    @firestore.transactional
+    def reativar(transaction):
+        documento_usuario = referencia_usuario.get(
+            transaction=transaction
+        )
+
+        if not documento_usuario.exists:
+            return False
+
+        dados = documento_usuario.to_dict() or {}
+
+        if dados.get("ativo", True):
+            return False
+
+        funcao = dados.get("role", "comum")
+
+        documento_controle = None
+        total_admins = None
+
+        if funcao == "admin":
+            documento_controle, total_admins = (
+                _obter_total_admins_transacao(
+                    transaction,
+                    referencia_controle
+                )
+            )
+
+            total_admins += 1
+
+        transaction.update(
+            referencia_usuario,
+            {"ativo": True}
+        )
+
+        if documento_controle is not None:
+            transaction.update(
+                referencia_controle,
+                {
+                    "total": total_admins,
+                    "atualizado_em": firestore.SERVER_TIMESTAMP,
+                }
+            )
+
+        return True
+
+    return reativar(transacao)
