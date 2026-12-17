@@ -28,3 +28,10 @@ portal-saude-e-bem-estar-firebase-adminsdk-fbsvc-1008881060.json
 # Backup local do banco de usuarios
 data/database.backup.json
 
+# Banco local legado (pode conter dados pessoais)
+data/database.json
+
+# Fotos enviadas pelos usuários
+static/uploads/*
+!static/uploads/evolucao/
+static/uploads/evolucao/.gitkeep

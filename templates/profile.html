@@ -26,8 +26,16 @@ Meu Perfil
 
         <div class="profile-avatar">
 
-            <img
-            src="{{ url_for('static', filename=(foto_perfil|default('static/images/default_avatar.png', true)|replace('static/', ''))) }}"
+           <img
+                src="{{ url_for(
+                    'static',
+                    filename=(
+                        foto_perfil
+                        |default('static/images/default-avatar.svg', true)
+                        |replace('static/', '')
+                    )
+                ) }}"
+                alt="Foto de perfil"
             >
 
         </div>
@@ -193,9 +201,19 @@ Meu Perfil
 
     <section class="profile-actions">
 
-        <a href="{{ url_for('auth.logout') }}" class="btn-secondary">
-            Sair da conta
-        </a>
+       <form
+            action="{{ url_for('auth.logout') }}"
+                method="POST"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                >
+                <button type="submit" class="btn-secondary">
+                    Sair da conta
+                </button>
+        </form>
 
         <form action="{{ url_for('user.excluir_propria_conta') }}" method="POST"
               onsubmit="return confirm('Deseja realmente desativar sua conta?')">

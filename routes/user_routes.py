@@ -89,9 +89,13 @@ def criar_blueprint_user(
 
         if request.method == "POST":
 
-            nome = request.form.get("nome", "")
-            email = request.form.get("email", "")
+            nome = request.form.get("nome", "").strip()
+            email = request.form.get("email", "").strip().lower()
             senha = request.form.get("senha", "")
+
+            idade = request.form.get("idade", "")
+            sexo = request.form.get("sexo", "").strip().lower()
+            altura = request.form.get("altura", "")
 
             arquivo_foto = request.files.get("foto_perfil")
 
@@ -107,7 +111,10 @@ def criar_blueprint_user(
                     nome,
                     email,
                     senha,
-                    foto_perfil=foto
+                    foto_perfil=foto,
+                    idade=idade,
+                    sexo=sexo,
+                    altura=altura
                 )
 
                 usuario_atualizado = buscar_usuario_por_id(usuario_id)

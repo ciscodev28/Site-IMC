@@ -4,8 +4,16 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from config.firebase_config import obter_db
-from config.settings import ARQUIVO_BANCO
 
+from services.auth_service import (
+    inicializar_indice_emails,
+    inicializar_contador_administradores,
+)
+
+from config.settings import (
+    ARQUIVO_BANCO,
+    FOTO_PADRAO
+)
 
 load_dotenv(Path(".env"), override=True)
 
@@ -71,6 +79,16 @@ def preparar_usuario(usuario):
     if not isinstance(usuario["senha_hash"], str) or not usuario["senha_hash"]:
         raise ValueError(f"Usuário {usuario_id}: senha inválida.")
 
+    foto_perfil = usuario.get("foto_perfil")
+
+    if foto_perfil in (
+        None,
+        "",
+        "static/images/default_avatar.png",
+        "static/images/default-avatar.png"
+    ):
+        foto_perfil = FOTO_PADRAO
+
     dados = {
         "user_id": usuario_id,
         "nome": usuario["nome"],
@@ -78,7 +96,7 @@ def preparar_usuario(usuario):
         "senha_hash": usuario["senha_hash"],
         "role": usuario["funcao"],
         "ativo": not usuario["excluido"],
-        "foto_perfil": usuario.get("foto_perfil"),
+        "foto_perfil": foto_perfil,
         "data_cadastro": usuario.get("data_cadastro")
     }
 
@@ -135,12 +153,17 @@ def migrar_usuarios():
 
         print(f"Usuário ID {usuario_id}: migrado.")
 
-    print("\n========== RESULTADO ==========")
-    print(f"Usuários encontrados no JSON: {len(usuarios)}")
-    print(f"Novos documentos criados: {migrados}")
-    print(f"Documentos que já existiam: {existentes}")
-    print("Migração finalizada.")
+    print("\nInicializando índice de e-mails...")
+    total_emails = inicializar_indice_emails()
+    print(
+        f"Índice de e-mails pronto: {total_emails} usuário(s).")
+    print("Inicializando contador de administradores...")
 
+    total_admins = inicializar_contador_administradores()
+    print(
+        f"Contador de administradores pronto: {total_admins}."
+    )
+    print("\nMigração e preparação do Firestore finalizadas.")
 
 if __name__ == "__main__":
     migrar_usuarios()

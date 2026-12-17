@@ -17,9 +17,19 @@ Painel Administrativo
             <p>Gerencie os usuários do Portal Saúde & Bem-Estar.</p>
         </div>
 
-        <a href="{{ url_for('auth.logout') }}" class="btn-secondary">
-            Sair do painel
-        </a>
+        <form
+            action="{{ url_for('auth.logout') }}"
+            method="POST"
+        >
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+            >
+            <button type="submit" class="btn-secondary">
+                Sair do painel
+            </button>
+        </form>
 
     </div>
 

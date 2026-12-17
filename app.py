@@ -175,4 +175,5 @@ app.register_blueprint(
 # ============================================================
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    modo_debug = os.getenv("FLASK_DEBUG", "0") == "1"
+    app.run(debug=modo_debug)

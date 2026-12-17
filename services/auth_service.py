@@ -1,5 +1,6 @@
 
 from datetime import datetime
+import math
 
 from flask import session
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -54,7 +55,7 @@ def _indice_emails_inicializado(db):
 
     return (
         documento.exists
-        and documento.to_dict().get("pronto") is True
+        and (documento.to_dict() or {}).get("pronto") is True
     )
 
 
@@ -172,10 +173,21 @@ def inicializar_contador_administradores():
 
 def _converter_usuario(documento):
     """Converte o documento do Firestore para o formato usado pelo Flask."""
+
     if not documento.exists:
         return None
 
     dados = documento.to_dict() or {}
+
+    foto_perfil = dados.get("foto_perfil")
+
+    if foto_perfil in (
+        None,
+        "",
+        "static/images/default_avatar.png",
+        "static/images/default-avatar.png",
+    ):
+        foto_perfil = FOTO_PADRAO
 
     return {
         **dados,
@@ -186,7 +198,7 @@ def _converter_usuario(documento):
         ),
         "funcao": dados.get("role", "comum"),
         "excluido": not dados.get("ativo", True),
-        "foto_perfil": dados.get("foto_perfil") or FOTO_PADRAO,
+        "foto_perfil": foto_perfil,
     }
 
 
@@ -412,8 +424,10 @@ def criar_usuario(
         except (ValueError, TypeError):
             raise ValueError("Informe uma altura válida.")
 
-        if altura <= 0:
-            raise ValueError("A altura deve ser positiva.")
+        if not math.isfinite(altura) or altura <= 0:
+            raise ValueError(
+                "Informe uma altura válida e positiva."
+            )
     else:
         altura = None
 
@@ -592,8 +606,10 @@ def editar_usuario(
             except (ValueError, TypeError):
                 raise ValueError("Informe uma altura válida.")
 
-            if altura <= 0:
-                raise ValueError("A altura deve ser positiva.")
+            if not math.isfinite(altura) or altura <= 0:
+                raise ValueError(
+                    "Informe uma altura válida e positiva."
+                )
 
             atualizacoes["altura"] = altura
 

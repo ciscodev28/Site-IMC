@@ -203,7 +203,7 @@ Editar usuário
 
                     <button
                         type="button"
-                        onclick="alternarSenha()"
+                        data-toggle-password="senha"
                     >
                         Mostrar
                     </button>
@@ -216,23 +216,6 @@ Editar usuário
                 </small>
 
             </div>
-
-            <script>
-                function alternarSenha() {
-
-                    const campo = document.getElementById("senha");
-                    const botao = event.currentTarget;
-
-                    if (campo.type === "password") {
-                        campo.type = "text";
-                        botao.textContent = "Ocultar";
-                    } else {
-                        campo.type = "password";
-                        botao.textContent = "Mostrar";
-                    }
-
-                }
-            </script>
 
             <button type="submit" class="btn-primary auth-button">
                 Salvar alterações

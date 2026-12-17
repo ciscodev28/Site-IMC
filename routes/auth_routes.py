@@ -37,7 +37,10 @@ def criar_blueprint_auth(salvar_foto_perfil):
                     "register.html",
                     mensagem_erro="As senhas não coincidem",
                     nome=nome,
-                    email=email
+                    email=email,
+                    idade=idade,
+                    sexo=sexo,
+                    altura=altura
                 )
 
             arquivo_foto = request.files.get("foto_perfil")
@@ -68,7 +71,10 @@ def criar_blueprint_auth(salvar_foto_perfil):
                     "register.html",
                     mensagem_erro=str(erro),
                     nome=nome,
-                    email=email
+                    email=email,
+                    idade=idade,
+                    sexo=sexo,
+                    altura=altura,
                 )
 
         return render_template("register.html")
@@ -106,7 +112,7 @@ def criar_blueprint_auth(salvar_foto_perfil):
 
         return render_template("login.html")
 
-    @auth_bp.route("/logout")
+    @auth_bp.route("/logout", methods=["POST"])
     def logout():
 
         session.clear()
