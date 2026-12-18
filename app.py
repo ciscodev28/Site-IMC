@@ -98,6 +98,16 @@ def salvar_foto_perfil(arquivo):
 
     nome_arquivo = f"{uuid.uuid4().hex}.{extensao}"
 
+    print("===== DIAGNÓSTICO VERCEL BLOB =====")
+    for nome in (
+        "BLOB_STORE_ID",
+        "BLOB_READ_WRITE_TOKEN",
+        "VERCEL_BLOB_READ_WRITE_TOKEN",
+        "VERCEL_OIDC_TOKEN",
+    ):
+        print(f"{nome}: {'DISPONÍVEL' if os.getenv(nome) else 'AUSENTE'}")
+    print("==================================")
+
     if usar_vercel_blob():
         return salvar_no_blob(arquivo, f"perfis/{nome_arquivo}")
 
