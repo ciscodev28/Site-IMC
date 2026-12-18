@@ -27,10 +27,10 @@ from routes.admin_routes import criar_blueprint_admin
 
 load_dotenv()
 
-if os.getenv("VERCEL") == "1":
-    app = Flask(__name__, static_folder=None)
-else:
-    app = Flask(__name__)
+app = Flask(
+    __name__,
+    static_folder=None if os.getenv("VERCEL") == "1" else "static"
+)
 app.secret_key = os.getenv("SECRET_KEY")
 
 if not app.secret_key:
