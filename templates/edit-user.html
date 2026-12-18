@@ -126,7 +126,7 @@ Editar usuário
                     <label>Imagem atual</label>
 
                     <img
-                        src="{{ url_for('static', filename=usuario.foto_perfil|replace('static/', '')) }}"
+                        src="{{ url_for('user.imagem_perfil', usuario_id=usuario.id) }}"
                         alt="Foto de perfil atual"
                         width="120"
                     >

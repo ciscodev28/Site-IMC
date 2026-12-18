@@ -10,7 +10,8 @@ from flask import (
     url_for,
     session,
     flash,
-    abort
+    abort,
+    current_app
 )
 
 from services.auth_service import (
@@ -22,8 +23,11 @@ from services.auth_service import (
 from services.tracking_service import (
     obter_dados_imc_mais_recente,
     listar_historico,
+    buscar_medida_por_id,
     registrar_medida
 )
+
+from services.armazenamento_service import enviar_imagem, excluir_imagem
 
 from services.saude_service import (
     calcular_imc,
@@ -48,6 +52,58 @@ def criar_blueprint_user(
 ):
 
     user_bp = Blueprint("user", __name__)
+
+    # ========================================================
+    # EXIBIR FOTO DE PERFIL COM AUTORIZACAO
+    # ========================================================
+
+    @user_bp.route("/imagem/perfil/<int:usuario_id>")
+    @login_required
+    def imagem_perfil(usuario_id):
+
+        usuario = buscar_usuario_por_id(usuario_id)
+
+        if usuario is None or usuario.get("excluido", False):
+            abort(404)
+
+        usuario_atual_id = str(session["user_id"])
+        usuario_solicitado_id = str(usuario_id)
+
+        if (
+            usuario_atual_id != usuario_solicitado_id
+            and session.get("role") != "admin"
+        ):
+            abort(403)
+
+        caminho = usuario.get("foto_perfil") or FOTO_PADRAO
+
+        if caminho in (
+            "static/images/default-avatar.svg",
+            "static/images/default-avatar.png"
+        ):
+            nome_arquivo = caminho.rsplit("/", 1)[-1]
+            return redirect(f"/static/images/{nome_arquivo}")
+
+        return enviar_imagem(caminho)
+
+    # ========================================================
+    # EXIBIR FOTO DE MEDIDA SOMENTE AO PROPRIETARIO
+    # ========================================================
+
+    @user_bp.route("/imagem/medida/<historico_id>")
+    @login_required
+    def imagem_medida(historico_id):
+
+        medida = buscar_medida_por_id(
+            session["user_id"],
+            historico_id
+        )
+
+        if medida is None:
+            abort(404)
+
+        return enviar_imagem(medida.get("url_foto"))
+
 
     # ========================================================
     # PERFIL DO USUARIO
@@ -330,32 +386,24 @@ def criar_blueprint_user(
         except ValueError as erro:
 
             if caminho_foto:
-                caminho_completo = os.path.abspath(
-                    os.path.join(
-                        os.path.dirname(os.path.abspath(__file__)),
-                        "..",
-                        caminho_foto
+                try:
+                    excluir_imagem(caminho_foto)
+                except Exception:
+                    current_app.logger.exception(
+                        "Não foi possível remover a foto após a falha."
                     )
-                )
-
-                if os.path.exists(caminho_completo):
-                    os.remove(caminho_completo)
 
             flash(str(erro), "error")
 
         except Exception:
 
             if caminho_foto:
-                caminho_completo = os.path.abspath(
-                    os.path.join(
-                        os.path.dirname(os.path.abspath(__file__)),
-                        "..",
-                        caminho_foto
+                try:
+                    excluir_imagem(caminho_foto)
+                except Exception:
+                    current_app.logger.exception(
+                        "Não foi possível remover a foto após a falha."
                     )
-                )
-
-                if os.path.exists(caminho_completo):
-                    os.remove(caminho_completo)
 
             raise
 

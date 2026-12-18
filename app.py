@@ -5,6 +5,7 @@ from flask import Flask
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
+from services.armazenamento_service import usar_vercel_blob, salvar_no_blob
 
 from config.settings import (
     FOTO_PADRAO,
@@ -26,7 +27,10 @@ from routes.admin_routes import criar_blueprint_admin
 
 load_dotenv()
 
-app = Flask(__name__)
+if os.getenv("VERCEL") == "1":
+    app = Flask(__name__, static_folder=None)
+else:
+    app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 
 if not app.secret_key:
@@ -38,8 +42,9 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 
 csrf = CSRFProtect(app)
 
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-os.makedirs(UPLOAD_EVOLUCAO_FOLDER, exist_ok=True)
+if not usar_vercel_blob():
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+    os.makedirs(UPLOAD_EVOLUCAO_FOLDER, exist_ok=True)
 
 
 # ============================================================
@@ -93,11 +98,10 @@ def salvar_foto_perfil(arquivo):
 
     nome_arquivo = f"{uuid.uuid4().hex}.{extensao}"
 
-    caminho = os.path.join(
-        UPLOAD_FOLDER,
-        nome_arquivo
-    )
+    if usar_vercel_blob():
+        return salvar_no_blob(arquivo, f"perfis/{nome_arquivo}")
 
+    caminho = os.path.join(UPLOAD_FOLDER, nome_arquivo)
     arquivo.save(caminho)
 
     return f"static/uploads/{nome_arquivo}"
@@ -124,29 +128,27 @@ def salvar_foto_evolucao(arquivo, user_id, historico_id):
 
     validar_conteudo_imagem(arquivo, extensao)
 
+    nome_arquivo = f"{secure_filename(str(historico_id))}.{extensao}"
+    pasta_usuario_nome = secure_filename(str(user_id))
+
+    if usar_vercel_blob():
+        pathname = f"evolucao/{pasta_usuario_nome}/{nome_arquivo}"
+        return salvar_no_blob(arquivo, pathname)
+
     pasta_usuario = os.path.join(
         UPLOAD_EVOLUCAO_FOLDER,
-        secure_filename(str(user_id))
+        pasta_usuario_nome
     )
 
     os.makedirs(pasta_usuario, exist_ok=True)
 
-    nome_arquivo = f"{historico_id}.{extensao}"
-
-    caminho = os.path.join(
-        pasta_usuario,
-        nome_arquivo
-    )
-
+    caminho = os.path.join(pasta_usuario, nome_arquivo)
     arquivo.save(caminho)
 
-    return os.path.join(
-        "static",
-        "uploads",
-        "evolucao",
-        secure_filename(str(user_id)),
-        nome_arquivo
-    ).replace("\\", "/")
+    return (
+        f"static/uploads/evolucao/"
+        f"{pasta_usuario_nome}/{nome_arquivo}"
+    )
 
 
 # ============================================================

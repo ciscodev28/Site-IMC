@@ -460,7 +460,7 @@ Meu Dashboard
                     {% if item.url_foto %}
 
                         <img
-                            src="{{ url_for('static', filename=item.url_foto|replace('static/', '')) }}"
+                            src="{{ url_for('user.imagem_medida', historico_id=item.historico_id) }}"
                             alt="Foto associada à medição"
                         >
 
